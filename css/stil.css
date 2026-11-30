@@ -93,6 +93,17 @@ h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 1.5px; color: v
 #werkstatt > div { width: min(620px, 94vw); min-width: 0; }
 #wkHinweis { margin: 0; text-align: center; }
 #wkListe { display: grid; gap: 6px; }
+/* Abstimmungen mit Namen (oben in der Werkstatt) */
+#wkAbst { display: grid; gap: 6px; padding: 8px 10px; border-radius: 12px; background: #161e2b; }
+#wkAbst > b { font-size: 16px; }
+#wkAbst small { opacity: .75; font-size: 13px; }
+.wkChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fenster .wkChips button, .fenster .wkChips button:first-of-type { padding: 8px 14px; font-size: 16px; background: #1e2838; border-color: var(--rand); width: auto; }
+.fenster .wkChips button.an { border-color: var(--gelb); color: var(--gelb); font-weight: bold; }
+.wkAbstZeile { display: flex; flex-wrap: wrap; gap: 6px; }
+.wkAbstZeile input { flex: 1 1 160px; min-width: 0; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--rand); background: #0e141e; color: inherit; }
+.fenster .wkAbstZeile button, .fenster .wkAbstZeile button:first-of-type { flex: 0 0 auto; width: auto; padding: 8px 12px; font-size: 15px; background: #1e2838; border-color: var(--rand); }
+.fenster .wkAbstZeile button:disabled { opacity: .45; }
 .wkZeile { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: #161e2b; border: 1px solid transparent; }
 .wkZeile.anders { border-color: var(--gelb); }
 .wkZeile b { font-size: 16px; }

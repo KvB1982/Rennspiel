@@ -197,3 +197,62 @@ export function werkstattAnwenden(rennen, E, T) {
   }
   return an;
 }
+
+// ---------------------------------------------------------------- Abstimmungen mit Namen (seit 30.11.2026)
+// Kristian: „die Einstellung der Steuerung in der Werkstatt in Profilen mit Namen abspeichern“.
+// Eine Abstimmung = alle Regler-Werte für ein Fahrzeug und Fahrgefühl, mit einem Namen, z. B. „Kehren“ oder „ruhig“.
+// Sie stehen in E.abstimmungen[schluessel] = [{ name, werte }] und gehören wie alles in E dem Fahrer (Profil),
+// der gerade fährt. Laden heißt: Die Werte werden in E.werkstatt kopiert – die Regler stehen dann so wie beim Speichern.
+export const ABSTIMMUNGEN_MAX = 12;   // so viele je Fahrzeug und Fahrgefühl
+const kopie = o => JSON.parse(JSON.stringify(o || {}));
+const sauber = n => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+
+// Die Abstimmungen für das, was gerade gefahren wird
+export function abstimmungen(E) {
+  const a = E.abstimmungen && E.abstimmungen[schluessel(E)];
+  return Array.isArray(a) ? a : [];
+}
+const liste = E => { if (!E.abstimmungen) E.abstimmungen = {}; return E.abstimmungen[schluessel(E)] || (E.abstimmungen[schluessel(E)] = []); };
+const gleichName = (a, b) => sauber(a).toLowerCase() === sauber(b).toLowerCase();
+
+// Gibt es schon eine mit diesem Namen? (Groß und klein zählt gleich)
+export const abstFinden = (E, name) => abstimmungen(E).find(x => gleichName(x.name, name)) || null;
+
+// Die jetzigen Regler unter einem Namen speichern. Gibt es den Namen schon, wird diese Abstimmung überschrieben.
+// Antwort: 'neu', 'ueberschrieben', 'leer' (kein Name) oder 'voll'.
+export function abstSpeichern(E, name) {
+  name = sauber(name); if (!name) return 'leer';
+  const werte = kopie(E.werkstatt && E.werkstatt[schluessel(E)]);
+  const alt = abstFinden(E, name);
+  if (alt) { alt.werte = werte; alt.name = name; return 'ueberschrieben'; }
+  const l = liste(E); if (l.length >= ABSTIMMUNGEN_MAX) return 'voll';
+  l.push({ name, werte }); return 'neu';
+}
+// Eine Abstimmung laden: Regler stehen danach genau so wie beim Speichern
+export function abstLaden(E, name) {
+  const x = abstFinden(E, name); if (!x) return false;
+  if (!E.werkstatt) E.werkstatt = {};
+  if (Object.keys(x.werte || {}).length) E.werkstatt[schluessel(E)] = kopie(x.werte); else delete E.werkstatt[schluessel(E)];
+  return true;
+}
+// Umbenennen (nicht auf einen Namen, den es schon gibt)
+export function abstUmbenennen(E, alt, neu) {
+  neu = sauber(neu); const x = abstFinden(E, alt);
+  if (!x || !neu) return false;
+  const anders = abstFinden(E, neu); if (anders && anders !== x) return false;
+  x.name = neu; return true;
+}
+export function abstLoeschen(E, name) {
+  const l = abstimmungen(E), i = l.findIndex(x => gleichName(x.name, name)); if (i < 0) return false;
+  l.splice(i, 1);
+  if (!l.length) delete E.abstimmungen[schluessel(E)];
+  return true;
+}
+// Stehen die Regler gerade genau so wie in dieser Abstimmung?
+export function abstPasst(E, name) {
+  const x = abstFinden(E, name); if (!x) return false;
+  const jetzt = (E.werkstatt && E.werkstatt[schluessel(E)]) || {}, w = x.werte || {};
+  const k = new Set([...Object.keys(jetzt), ...Object.keys(w)]);
+  for (const p of k) if (jetzt[p] !== w[p]) return false;
+  return true;
+}

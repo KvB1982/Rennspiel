@@ -21,7 +21,8 @@ import { baueRennen, TEMPO } from './rennbau.js';
 import { Rekorder, raster, SCHRITT, SCHRITTE_MAX } from './rekorder.js';
 import { Stand, PROFILE_MAX } from './stand.js';
 import { RALLYEAUTOS, rallyeauto } from './rallyeautos.js';
-import { reglerFuer, schluessel, gefuehlVon, verstellt, stellung, grundStellung, wertBei, anzeige, werkstattAnwenden, GEFUEHL_NAME, FAHRZEUG_NAME } from './werkstatt.js';
+import { reglerFuer, schluessel, gefuehlVon, verstellt, stellung, grundStellung, wertBei, anzeige, werkstattAnwenden, GEFUEHL_NAME, FAHRZEUG_NAME,
+  abstimmungen, abstFinden, abstSpeichern, abstLaden, abstUmbenennen, abstLoeschen, abstPasst, ABSTIMMUNGEN_MAX } from './werkstatt.js';
 import { ladeRallyeautos } from './supercarbau.js';
 
 const $ = id => document.getElementById(id);
@@ -35,6 +36,7 @@ const STANDARD = {
   gegner: 7, staerke: 'mittel', runden: 3, farbe: 0, kamera: 'hinten',
   kamera_klein: 'hinten',   // kleine Autos: hinter dem Auto, im Cockpit oder neben der Bahn stehen ('stand')
   bremshilfe: true, lenkhilfe: false, traktion: true, arcade: true, autogas: false, grafik: 'hoch', linie: true, boxen: true,
+  abstimmungen: {},   // gespeicherte Werkstatt-Einstellungen mit Namen, je Fahrzeug und Fahrgefühl (siehe js/werkstatt.js)
   werkstatt: {},      // selbst eingestellte Fahrphysik je Fahrzeug und Fahrgefühl (Pause → Werkstatt, siehe js/werkstatt.js)
   messwerte: false,   // kleine Anzeige für Tüftler: Bilder pro Sekunde, Dreiecke, Lenkung, Gas, Bremse
   hud: false,      // Gang und Kurven-Gang groß in der Bildmitte (wie in der Scheibe eines echten Autos) statt unten rechts
@@ -61,6 +63,7 @@ function einstLaden() {
   if (E.kopfneigen === true) E.kopfneigen = 'wenig'; else if (E.kopfneigen === false) E.kopfneigen = 'aus';   // früher gab es nur an und aus
   if (!(E.kopfneigen in KOPF_STUFEN)) E.kopfneigen = 'wenig';
   E.werkstatt = JSON.parse(JSON.stringify(E.werkstatt || {}));   // eigene Kopie (sonst schreiben alle Profile in dieselbe Liste)
+  E.abstimmungen = JSON.parse(JSON.stringify(E.abstimmungen || {}));   // dasselbe für die Abstimmungen mit Namen
   if (E.kamera_rallye === 'haube') E.kamera_rallye = 'cockpit';   // die Motorhauben-Kamera ist jetzt ein richtiges Cockpit
 }
 einstLaden();
@@ -451,6 +454,7 @@ export function starteSpiel() {
     $('wkTitel').textContent = '🔧 Werkstatt: ' + (FAHRZEUG_NAME[E.fahrzeug] || 'kleines Auto') + ', ' + GEFUEHL_NAME[gefuehlVon(E)];
     box.textContent = '';
     for (const b of $('wkKnoepfe').querySelectorAll('[data-a=neu], [data-a=alles]')) b.hidden = !liste;
+    abstMalen(!!liste);
     if (!liste) {
       $('wkHinweis').textContent = 'Für dieses Fahrzeug gibt es noch keine Regler. Für Formel-Rennwagen, Supercars und Rallyeautos gibt es sie schon.';
       return;
@@ -488,12 +492,67 @@ export function starteSpiel() {
         const s = Number(regler.value), g = grundStellung(p, r);
         if (Math.abs(s - g) < r.schritt / 2) delete zumSchreiben()[r.pfad]; else zumSchreiben()[r.pfad] = s;
         werkstattWirkt(fertig); malen();
+        if (fertig) abstMalen(true);   // gewählte Abstimmung bekommt ✱, wenn die Regler jetzt anders stehen
       };
       regler.addEventListener('input', () => setzen(false));    // beim Schieben: sofort aufs Auto
       regler.addEventListener('change', () => setzen(true));    // beim Loslassen: merken
-      zurueck.addEventListener('click', () => { delete zumSchreiben()[r.pfad]; werkstattWirkt(true); malen(); });
+      zurueck.addEventListener('click', () => { delete zumSchreiben()[r.pfad]; werkstattWirkt(true); malen(); abstMalen(true); });
       z.append(name, zahl, zurueck, regler, text); box.append(z); malen();
     }
+  }
+  // Abstimmungen mit Namen: oben in der Werkstatt. Antippen = laden, unten Namen eingeben und speichern.
+  // wkGewaehlt = die Abstimmung, die man zuletzt geladen oder gespeichert hat (nur für dieses Fahrzeug und Fahrgefühl).
+  let wkGewaehlt = null, wkLoeschenFrage = false;
+  function abstMalen(da) {
+    const box = $('wkAbst'); box.textContent = ''; box.hidden = !da; if (!da) return;
+    const k = schluessel(E); if (wkGewaehlt && (wkGewaehlt.k !== k || !abstFinden(E, wkGewaehlt.name))) wkGewaehlt = null;
+    const knopf = (text, tun, klasse) => { const b = document.createElement('button'); b.textContent = text; if (klasse) b.className = klasse; b.addEventListener('click', tun); return b; };
+    const titel = document.createElement('b'); titel.textContent = 'Meine Abstimmungen'; box.append(titel);
+    const chips = document.createElement('div'); chips.className = 'wkChips';
+    const l = abstimmungen(E);
+    if (!l.length) { const s = document.createElement('small'); s.textContent = 'Noch keine. Stell die Regler ein und speichere sie unten unter einem Namen.'; chips.append(s); }
+    for (const x of l) {
+      const an = wkGewaehlt && wkGewaehlt.name === x.name, geaendert = an && !abstPasst(E, x.name);
+      chips.append(knopf(x.name + (geaendert ? ' ✱' : ''), () => {
+        abstLaden(E, x.name); wkGewaehlt = { k, name: x.name }; wkLoeschenFrage = false;
+        werkstattWirkt(true); werkstattZeigen(); $('wkAbstMeldung').textContent = '„' + x.name + '“ geladen.';
+      }, 'wkChip' + (an ? ' an' : '')));
+    }
+    box.append(chips);
+    const zeile = document.createElement('div'); zeile.className = 'wkAbstZeile';
+    const ein = document.createElement('input'); ein.id = 'wkName'; ein.maxLength = 20; ein.placeholder = 'Name, z. B. Kehren'; ein.autocomplete = 'off';
+    ein.value = wkGewaehlt ? wkGewaehlt.name : '';
+    const speichern = knopf('', () => {
+      const name = ein.value, erg = abstSpeichern(E, name);
+      const m = { leer: 'Bitte erst einen Namen eingeben.', voll: 'Es gehen höchstens ' + ABSTIMMUNGEN_MAX + ' Abstimmungen. Lösch erst eine.' }[erg];
+      if (m) { $('wkAbstMeldung').textContent = m; return; }
+      wkGewaehlt = { k, name: abstFinden(E, name).name }; wkLoeschenFrage = false; merken(); werkstattZeigen();
+      $('wkAbstMeldung').textContent = (erg === 'neu' ? 'Gespeichert als „' : 'Überschrieben: „') + wkGewaehlt.name + '“.';
+    });
+    const umbenennen = knopf('✎ Umbenennen', () => {
+      if (!abstUmbenennen(E, wkGewaehlt.name, ein.value)) { $('wkAbstMeldung').textContent = 'Diesen Namen gibt es schon.'; return; }
+      wkGewaehlt = { k, name: abstFinden(E, ein.value).name }; merken(); werkstattZeigen();
+      $('wkAbstMeldung').textContent = 'Umbenannt in „' + wkGewaehlt.name + '“.';
+    });
+    const loeschen = knopf('', () => {
+      if (!wkLoeschenFrage) { wkLoeschenFrage = true; abstKnoepfe(); return; }   // zwei Tipps, damit nichts aus Versehen verschwindet
+      const name = wkGewaehlt.name; abstLoeschen(E, name); wkGewaehlt = null; wkLoeschenFrage = false; merken(); werkstattZeigen();
+      $('wkAbstMeldung').textContent = '„' + name + '“ gelöscht. Die Regler bleiben, wie sie stehen.';
+    });
+    // Welche Knöpfe passen zum eingegebenen Namen?
+    const abstKnoepfe = () => {
+      const name = ein.value.trim(), gibt = name && abstFinden(E, name);
+      speichern.textContent = gibt ? '💾 „' + gibt.name + '“ überschreiben' : '💾 Speichern';
+      speichern.disabled = !name;
+      umbenennen.hidden = !wkGewaehlt || !name || !!gibt;
+      loeschen.hidden = !wkGewaehlt;
+      if (wkGewaehlt) loeschen.textContent = wkLoeschenFrage ? 'Wirklich löschen?' : '🗑 „' + wkGewaehlt.name + '“ löschen';
+    };
+    ein.addEventListener('input', () => { wkLoeschenFrage = false; abstKnoepfe(); });
+    ein.addEventListener('keydown', e => { if (e.key === 'Enter') speichern.click(); });
+    zeile.append(ein, speichern, umbenennen, loeschen); box.append(zeile);
+    const meldung = document.createElement('small'); meldung.id = 'wkAbstMeldung'; box.append(meldung);
+    abstKnoepfe();
   }
   // Die Regler-Werte aufs Auto legen. fertig = der Finger hat losgelassen: merken und alles neu rechnen, was vom Auto abhängt.
   function werkstattWirkt(fertig) {
@@ -512,7 +571,7 @@ export function starteSpiel() {
     const a = e.target.dataset.a;
     if (a === 'fertig') { zeige('werkstatt', false); pauseAn(); }
     else if (a === 'neu') { zeige('werkstatt', false); starten(); }
-    else if (a === 'alles') { delete E.werkstatt[schluessel(E)]; werkstattWirkt(true); werkstattZeigen(); }
+    else if (a === 'alles') { delete E.werkstatt[schluessel(E)]; wkGewaehlt = null; werkstattWirkt(true); werkstattZeigen(); }
   });
   function kameraWeiter() {
     if (!kamera) return;
