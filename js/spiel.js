@@ -39,6 +39,7 @@ const STANDARD = {
   messwerte: false,   // kleine Anzeige für Tüftler: Bilder pro Sekunde, Dreiecke, Lenkung, Gas, Bremse
   hud: false,      // Gang und Kurven-Gang groß in der Bildmitte (wie in der Scheibe eines echten Autos) statt unten rechts
   neigStufe: 3,    // wie weit man das Gerät dafür neigen muss (2 = weit … 5 = ganz wenig; Grad stehen in VOLL in neigung.js)
+  kippbremse: false,   // beim Neigen: obere Kante zu sich hin kippen = bremsen (zum Ausprobieren)
   neigen: false,   // dieses Gerät selbst neigen (Gas und Bremse auf dem Bildschirm), wenn kein Handy-Lenkrad verbunden ist
 };
 const streckenFeld = () => E.fahrzeug === 'modell' ? 'strecke_modell' : E.fahrzeug === 'slot' ? 'strecke_slot' : E.fahrzeug === 'drift' ? 'strecke_drift' : E.fahrzeug === 'super' ? 'strecke_super' : E.fahrzeug === 'rallye' ? 'strecke_rallye' : 'strecke';
@@ -232,6 +233,7 @@ export function starteSpiel() {
     zeile('Gas von allein', 'autogas', [[true, 'an'], [false, 'aus']], !slot);
     zeile('Dieses Gerät neigen', 'neigen', [[true, 'an'], [false, 'aus']], neigenGeht);
     zeile('Lenken beim Neigen', 'neigStufe', [[2, 'ruhig'], [3, 'normal'], [4, 'direkt'], [5, 'sehr direkt']], neigenGeht && E.neigen);
+    zeile('Bremsen durch Kippen', 'kippbremse', [[false, 'aus'], [true, 'an']], neigenGeht && E.neigen);
     zeile('Grafik', 'grafik', [['hoch', 'schön'], ['mittel', 'mittel'], ['niedrig', 'schnell']]);
     zeile('Messwerte anzeigen', 'messwerte', [[false, 'aus'], [true, 'an']]);
     // Farbe des eigenen Autos (Supercar: Lackfarbe, sonst Rennstall)
@@ -285,7 +287,7 @@ export function starteSpiel() {
   // Der Sensor darf nur direkt nach einem Fingertipp eingeschaltet werden (im Browser fragt das iPhone dann um Erlaubnis)
   const neigenAn = async () => {
     if (!E.neigen || !neigenGeht) { eingabe.neigung.stop(); return false; }
-    eingabe.neigung.stufe = E.neigStufe;
+    eingabe.neigung.stufe = E.neigStufe; eingabe.neigung.kipp = !!E.kippbremse;
     if (eingabe.neigung.an) return true;
     return await eingabe.neigung.start();
   };
@@ -385,7 +387,7 @@ export function starteSpiel() {
       pedaleZeigen();
       $('hHilfe').textContent = eingabe.quelle === 'handy' || empfang.verbunden ? (slot ? 'Spur wechseln: an einer gelben Weiche nach links oder rechts lenken' : drift || rallye ? 'Handbremse: Gas und Bremse gleichzeitig' : E.fahrzeug === 'modell' ? 'Quer stellen: Gas und Bremse gleichzeitig' : '')
         : eingabe.neigung.an && (drift || rallye) ? 'Gerät wie ein Lenkrad drehen   Gas rechts, Bremse links   Handbremse: beide zugleich'
-        : eingabe.neigung.an ? (slot ? 'Gerät neigen = Spur wechseln (an einer gelben Weiche)   Gas rechts, Bremse links' : 'Gerät wie ein Lenkrad drehen   Gas rechts, Bremse links (im Stand: rückwärts)   Mitte neu setzen: Pause ⏸')
+        : eingabe.neigung.an ? (slot ? 'Gerät neigen = Spur wechseln (an einer gelben Weiche)   Gas rechts, Bremse links' : 'Gerät wie ein Lenkrad drehen   Gas rechts, Bremse links (im Stand: rückwärts)' + (E.kippbremse ? '   oder Gerät zu dir kippen = bremsen' : '') + '   Mitte neu setzen: Pause ⏸')
         : E.neigen && neigenGeht ? 'Der Bewegungssensor ist nicht erlaubt – Seite neu laden und „Erlauben“ tippen'
         : drift ? 'Lenken ← →   Gas ↑   Bremse ↓   Handbremse Leertaste   Kamera C   Pause P   Zurück auf die Matte R'
         : E.fahrzeug === 'modell' ? 'Lenken ← →   Gas ↑   Bremse ↓ (im Stand: rückwärts)   Quer stellen Leertaste   Kamera C   Pause P   Zurück auf die Strecke R'
@@ -851,6 +853,7 @@ export function starteSpiel() {
     }
     if (!laeuft) return;
     pedaleZeigen();
+    if (pedaleDa) $('pBremse').classList.toggle('an', !!eingabe.pedal.brems || eingabe.neigung.kippBrems > 0.05);   // Kippen leuchtet wie die Bremse
     const R = rennen;
     if (!pausiert) {
       // Die Eingaben werden auf feste Stufen gerundet und mitgeschrieben – so lässt sich die Fahrt später genau nachfahren

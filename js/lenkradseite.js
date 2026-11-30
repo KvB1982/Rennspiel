@@ -18,7 +18,7 @@ export function lenkradStarten(code, lokal, nah = false) {
       <span id="hlInfo"></span>
       <span class="hlKnoepfe">
         <button data-k="kamera">🎥 Kamera</button><button data-k="pause">⏸ Pause</button>
-        <button data-k="zurueck">↺ Zurück</button><button id="hlMitte">⊙ Mitte</button><button id="hlEmpf"></button>${nah ? '<button id="hlSpiel">✕ Spiel</button>' : ''}
+        <button data-k="zurueck">↺ Zurück</button><button id="hlMitte">⊙ Mitte</button><button id="hlEmpf"></button><button id="hlKipp"></button>${nah ? '<button id="hlSpiel">✕ Spiel</button>' : ''}
       </span>
     </div>
     <div id="hlBremse" class="pedal"><b>BREMSE</b><small>linker Daumen</small></div>
@@ -52,6 +52,8 @@ export function lenkradStarten(code, lokal, nah = false) {
   // bloßer Berührung los – gut möglich, dass sie dabei aus Versehen verstellt wurde. Danach gilt wieder, was man selbst wählt.
   try { if (!localStorage.getItem('rennspiel.empf.zurueck1')) { neig.stufe = 3; localStorage.setItem('rennspiel.empf', 3); localStorage.setItem('rennspiel.empf.zurueck1', '1'); } } catch (e) {}
   const zustand = { gas: 0, brems: 0 };
+  // Bremsen durch Kippen (zum Ausprobieren, zuerst aus): obere Kante zu sich hin kippen = bremsen. Gemerkt auf dem Handy.
+  try { neig.kipp = localStorage.getItem('rennspiel.kippbremse') === '1'; } catch (e) {}
   const statusText = {
     suchen: nah ? 'Suche ein iPad mit dem Rennspiel …' : 'Suche das Spiel …', nichtGefunden: 'Spiel mit Code ' + (code || '').toUpperCase() + ' nicht gefunden – ist es offen?',
     fehler: 'Keine Verbindung zum Internet', nahFehler: 'Keine Verbindung – bitte WLAN oder Bluetooth einschalten', verbunden: '✅ Verbunden',
@@ -131,6 +133,9 @@ export function lenkradStarten(code, lokal, nah = false) {
   const empfText = () => $('hlEmpf').textContent = '🎚 ' + VOLL[neig.stufe - 1] + '°';
   tipp($('hlEmpf'), () => { neig.stufeWeiter(); empfText(); });
   empfText();
+  const kippText = () => $('hlKipp').textContent = neig.kipp ? '🛑 Kippen an' : '🛑 Kippen aus';
+  tipp($('hlKipp'), () => { neig.kipp = !neig.kipp; neig.kalibrieren(); try { localStorage.setItem('rennspiel.kippbremse', neig.kipp ? '1' : '0'); } catch (e) {} kippText(); });
+  kippText();
 
   // Start: Sensor erlauben, Bildschirm wach halten, Vollbild (Android)
   let wach = null;
@@ -152,14 +157,17 @@ export function lenkradStarten(code, lokal, nah = false) {
   const schleife = () => {
     const l = neig.lenk;
     zeiger.style.left = (50 - l * 48) + '%';
-    if (neig.signal) $('hlHinweis').textContent = Math.abs(l) > 0.98 ? 'voll eingeschlagen' : l > 0.05 ? '◀ links' : l < -0.05 ? 'rechts ▶' : 'geradeaus';
+    if (neig.signal) $('hlHinweis').textContent = neig.kippBrems > 0.05 ? 'bremst (gekippt)' : Math.abs(l) > 0.98 ? 'voll eingeschlagen' : l > 0.05 ? '◀ links' : l < -0.05 ? 'rechts ▶' : 'geradeaus';
     requestAnimationFrame(schleife);
   };
   requestAnimationFrame(schleife);
   // Geschickt wird, wenn sich etwas ändert, sonst zur Sicherheit alle 0,1 Sekunden (ein verlorenes Paket stört dann nicht lange)
   let zuletzt = '', zuletztZeit = 0, nr = 0;   // nr zählt die Nachrichten, damit das Spiel veraltete erkennt
   setInterval(() => {
-    const m = { t: 's', l: +neig.lenk.toFixed(3), g: zustand.gas, b: zustand.brems }, text = m.l + '|' + m.g + '|' + m.b, jetzt = performance.now();
+    // Kippen bremst wie das Bremspedal; wer kippt, will bremsen – dann zählt das Gas nicht
+    const kb = +neig.kippBrems.toFixed(2), b = Math.max(zustand.brems, kb), g = kb > 0.05 ? 0 : zustand.gas;
+    $('hlBremse').classList.toggle('an', b > 0.05);
+    const m = { t: 's', l: +neig.lenk.toFixed(3), g, b }, text = m.l + '|' + m.g + '|' + m.b, jetzt = performance.now();
     if (text === zuletzt && jetzt - zuletztZeit < 100) return;
     zuletzt = text; zuletztZeit = jetzt;
     m.n = ++nr;

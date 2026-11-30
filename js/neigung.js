@@ -9,6 +9,10 @@
 const DEG = 180 / Math.PI;
 // Empfindlichkeit: wie weit man das Handy für vollen Lenkeinschlag drehen muss (Grad)
 export const VOLL = [110, 90, 70, 55, 42];
+// Bremsen durch Kippen (seit 30.11.2026, zum Ausprobieren): Kippt man die obere Kante des Geräts zu sich hin,
+// wird gebremst. Gemessen wird gegen die Haltung beim Setzen der Mitte (Start oder „⊙ Mitte“).
+export const KIPP_TOT = 8;     // so viele Grad darf man kippen, ohne dass etwas passiert (das Handy wackelt immer ein bisschen)
+export const KIPP_VOLL = 25;   // bei so vielen Grad ist die Bremse ganz getreten
 
 export class Neigung {
   constructor() {
@@ -17,6 +21,8 @@ export class Neigung {
     this.mitte = 0;          // Winkel beim Kalibrieren
     this.winkel = 0;         // Drehung seit dem Kalibrieren (Grad, plus = nach links gedreht)
     this.nick = 0;           // nach vorn/hinten gekippt (Grad)
+    this.nickMitte = 0;      // so war es gekippt, als die Mitte gesetzt wurde
+    this.kipp = false;       // Bremsen durch Kippen eingeschaltet?
     this.th = null;          // wie der Bildschirm gedreht ist (quer links/rechts)
     this.stufe = 3;
     this.signal = false;
@@ -30,6 +36,12 @@ export class Neigung {
     // ganz kleine Drehungen zählen nicht, danach weich ansteigend
     const tot = 0.025;
     return a < tot ? 0 : Math.sign(v) * Math.min(1, (a - tot) / (1 - tot));
+  }
+  // Bremse durch Kippen (0 … 1): plus = obere Kante zu sich hin gekippt
+  get kippBrems() {
+    if (!this.an || !this.kipp || !this.signal) return 0;
+    const d = this.nickMitte - this.nick;
+    return Math.max(0, Math.min(1, (d - KIPP_TOT) / (KIPP_VOLL - KIPP_TOT)));
   }
   stufeWeiter() { this.stufe = this.stufe % VOLL.length + 1; try { localStorage.setItem('rennspiel.empf', this.stufe); } catch (e) {} return this.stufe; }
 
@@ -72,7 +84,7 @@ export class Neigung {
     // Drehwinkel um die Achse, die aus dem Bildschirm zeigt
     const w = Math.atan2(s[0], s[1]) * DEG;
     this.nick = Math.atan2(s[2], Math.hypot(s[0], s[1])) * DEG;
-    if (this.mitteSetzen) { this.mitte = w; this.mitteSetzen = false; }
+    if (this.mitteSetzen) { this.mitte = w; this.nickMitte = this.nick; this.mitteSetzen = false; }
     let d = w - this.mitte; while (d > 180) d -= 360; while (d < -180) d += 360;
     this.winkel = d;
   }
