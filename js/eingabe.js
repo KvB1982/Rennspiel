@@ -81,7 +81,10 @@ export class Eingabe {
     if (this.neigung.an) {
       this.quelle = 'neigen';
       this.lenk = this.neigung.lenk;
-      this.gas = this.autoGas ? (this.pedal.brems ? 0 : 1) : this.pedal.gas; this.brems = this.pedal.brems;
+      // Bremsen durch Kippen: Wer kippt, will bremsen – dann zählt das Gas nicht, auch wenn der Daumen noch drauf liegt
+      const kb = this.neigung.kippBrems;
+      this.brems = Math.max(this.pedal.brems, kb);
+      this.gas = kb > 0.05 ? 0 : this.autoGas ? (this.pedal.brems ? 0 : 1) : this.pedal.gas;
       return;
     }
     // 4. Tastatur: Lenkung baut sich weich auf, damit man nicht ruckartig lenkt
