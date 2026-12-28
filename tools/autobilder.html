@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { lackMaterial } from '../js/automodelle.js';
+import { lackMaterial, klarlack } from '../js/automodelle.js';
 const q = new URLSearchParams(location.search);
 const dateien = (q.get('d') || 'supercars/falkner').split(','), farbe = parseInt(q.get('farbe') || '0000ff', 16);
 const B = +(q.get('b') || 600), H = +(q.get('h') || 240), blick = q.get('blick') || 'schraeg';
@@ -26,7 +26,7 @@ for (const d of dateien) {
   const s = new THREE.Scene(); s.environment = umgebung;
   const licht = new THREE.DirectionalLight(0xffffff, 2.2); licht.position.set(3, 6, 5); s.add(licht);
   const g = (await lader.loadAsync(`../modelle/${d}.glb`)).scene;
-  g.traverse(o => { if (o.isMesh) { o.geometry.computeVertexNormals(); o.material = lackMaterial(o.material.map, o.name.startsWith('rad_') ? 0x26272b : farbe); } });
+  g.traverse(o => { if (o.isMesh) { if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals(); o.material = o.material.name === 'gepflegt' ? klarlack(o.material.map, o.material.metalnessMap, farbe) : lackMaterial(o.material.map, o.name.startsWith('rad_') ? 0x26272b : farbe); } });
   s.add(g);
   const kiste = new THREE.Box3().setFromObject(g), m = kiste.getCenter(new THREE.Vector3()), gr = kiste.getSize(new THREE.Vector3());
   const k = new THREE.PerspectiveCamera(22, B / H, 0.1, 200);

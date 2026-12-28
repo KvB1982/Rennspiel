@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { rumpf, rad, stange } from './autobau.js';
-import { ladeSupercars as laden, ladeRallye, echtesAuto, lackMaterial } from './automodelle.js';
+import { ladeSupercars as laden, ladeRallye, echtesAuto, lackMaterial, klarlack } from './automodelle.js';
 import { supercar, SUPERCARS } from './supercars.js';
 import { RALLYEAUTOS } from './rallyeautos.js';
 import { baueAnzeige, baueLenkrad, kartenBild, lueftung, schalterReihe, stab, klotz } from './cockpit.js';
@@ -356,8 +356,10 @@ export function baueSupercar(id, { farbe = null } = {}) {
     const alt = new THREE.Group();
     for (const kind of [...koerper.children]) if (kind !== innen) alt.add(kind);
     koerper.add(alt); alt.visible = false;
-    const neu = new THREE.Mesh(E.koerper, lackMaterial(E.bild, lackFarbe)); koerper.add(neu);
-    const radMat = lackMaterial(E.bild, 0x2a2b30);   // blaue Spiegelungen auf den Felgen werden dunkelgrau
+    // Gepflegtes Modell (mit Karte): Klarlack, und Rücklichter und Scheinwerfer leuchten wie beim Auto aus Formen
+    const neu = new THREE.Mesh(E.koerper, E.karte ? klarlack(E.bild, E.karte, lackFarbe, () => ({ brems: rueckMat.emissiveIntensity, schein: scheinMat.emissiveIntensity })) : lackMaterial(E.bild, lackFarbe)); koerper.add(neu);
+    if (E.karte) neu.onBeforeRender = () => { const v = neu.material.userData.vorher; if (typeof v === 'function') v(); };
+    const radMat = E.karte ? new THREE.MeshStandardMaterial({ map: E.bild, roughness: 0.5, metalness: 0.2 }) : lackMaterial(E.bild, 0x2a2b30);   // blaue Spiegelungen auf den Felgen werden dunkelgrau
     E.raeder.forEach((R, k) => {
       const halter = new THREE.Group(); halter.position.copy(R.ort); auto.add(halter);
       const rd = new THREE.Mesh(R.form, radMat); halter.add(rd); raeder.push(rd);
