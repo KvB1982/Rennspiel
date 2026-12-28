@@ -11,7 +11,8 @@ import * as TX from './texturen.js';
 import { BELAG, MASSSTAB } from './strecke.js';
 import { weichen, WEICHE_LANG } from './slot.js';
 import { boxLage } from './box.js';
-import { baueStrassenWelt, berge, grossstadt, kiste, giebel, hausMaterialien } from './stadtbau.js';
+import { stadthaus, artWuerfeln, fassadenDa } from './fassaden.js';
+import { baueStrassenWelt, berge, grossstadt, kiste, giebel, hausMaterialien, sammler } from './stadtbau.js';
 import { modell, alsGruppe, baumModell, echtGruppe, baumBild } from './modelle.js';
 
 // ---------------------------------------------------------------- Hilfen
@@ -901,7 +902,7 @@ function baueTribuenen(T, gruppe, welt, viel, r) {
 function baueStadt(T, gruppe, welt, viel, r, { hafen = true, bis = Infinity } = {}) {
   const nah = naeheGitter(T, 40);
   const { minx, maxx, minz, maxz } = welt.grenzen;
-  const tex = TX.fassade('abend');
+  const tex = TX.fassade('abend'), S = sammler(gruppe), schoen = fassadenDa(), r3 = TX.zufall(79);
   const farben = [0xe8d8c0, 0xd9b38c, 0xc98f6a, 0xf0e6d2, 0xb7c4cf, 0xe3c99b, 0xd7a8a0];
   const geos = farben.map(() => []);
   const block = 26;
@@ -913,6 +914,7 @@ function baueStadt(T, gruppe, welt, viel, r, { hafen = true, bis = Infinity } = 
     if (f.d > bis) continue;
     if (r() < 0.12) continue;
     const w = 14 + r() * 8, d = 14 + r() * 8, h = 9 + Math.floor(r() * 6) * 3.2 + (f.d > 200 ? r() * 20 : 0);
+    if (schoen) { r(); const stock = Math.round((h - 1) / 3.2); stadthaus(S, r3, { art: artWuerfeln(r3, stock), breit: w, tief: d, hoch: h, x: px, y: f.i >= 0 ? T.y[f.i] - 0.1 : 0, z: pz, abend: T.def.welt.zeit }); continue; }
     const g = new THREE.BoxGeometry(w, h, d);
     // Fenster passend zur Größe: Bildkoordinaten strecken
     const uv = g.getAttribute('uv');
@@ -924,6 +926,7 @@ function baueStadt(T, gruppe, welt, viel, r, { hafen = true, bis = Infinity } = 
     g.translate(px, (f.i >= 0 ? T.y[f.i] : 0) + h / 2 - 0.4, pz);
     geos[Math.floor(r() * farben.length)].push(g);
   }
+  S.fertig();
   const lichtMap = tex.leucht;
   geos.forEach((liste, k) => {
     if (!liste.length) return;

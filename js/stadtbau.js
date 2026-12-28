@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './texturen.js';
 import { band, abschnitte, mesh, naeheGitter, istDunkel, baueFelsen } from './streckebau.js';
+import { stadthaus, artWuerfeln, fassadenDa } from './fassaden.js';
 import { dorfhaus, dorfMaterialien } from './dorfbau.js';
 import { baumModell, baumBild, modell, passend, eckMaterial } from './modelle.js';
 
@@ -254,7 +255,7 @@ export function hausMaterialien(abend) {
 }
 
 // Sammelt Formen je Material und fügt sie am Ende zu wenigen großen Formen zusammen (das ist viel schneller)
-function sammler(gruppe) {
+export function sammler(gruppe) {
   const eimer = new Map();
   return {
     dazu(mat, g) { if (!eimer.has(mat)) eimer.set(mat, []); eimer.get(mat).push(g); },
@@ -289,7 +290,7 @@ function hausModell(r, breit, tief, x, y, z, dreh) {
 
 // Häuserzeilen direkt an der Straße (Stadt) und Häuser mit Giebeldach (Dorf)
 function haeuserzeilen(T, gruppe, nah, r, abend, viel) {
-  const M = hausMaterialien(abend), S = sammler(gruppe);
+  const M = hausMaterialien(abend), S = sammler(gruppe), schoen = fassadenDa(), r3 = TX.zufall(77);
   const n = T.n, ds = T.ds;
   // Probe (Dezember 2026): Mit welt.dorfNeu bekommt das Dorf am Start die neuen Häuser aus dorfbau.js. ?altesdorf = zum Vergleichen
   const neuBis = T.def.welt.dorfNeu && !(typeof location !== 'undefined' && /altesdorf/.test(location.search)) ? T.def.welt.dorfNeu : 0;
@@ -319,7 +320,9 @@ function haeuserzeilen(T, gruppe, nah, r, abend, viel) {
         const stock = 3 + Math.floor(r() * 7) + (r() < 0.15 ? 6 : 0);
         const h = stock * 3.2 + 1;
         const glas = r() < 0.2;
-        S.dazu(glas ? M.glas[Math.floor(r() * M.glas.length)] : M.fassaden[Math.floor(r() * M.fassaden.length)], kiste(breit - 0.4, h, tief, x, y, z, dreh, [7, 25.6 / 8 * 8]));
+        const alt = glas ? M.glas[Math.floor(r() * M.glas.length)] : M.fassaden[Math.floor(r() * M.fassaden.length)];   // (immer würfeln: Der Rest der Welt bleibt gleich)
+        if (schoen) stadthaus(S, r3, { art: artWuerfeln(r3, stock), breit: breit - 0.4, tief, hoch: h, x, y: T.y[i], z, dreh, abend });
+        else S.dazu(alt, kiste(breit - 0.4, h, tief, x, y, z, dreh, [7, 25.6 / 8 * 8]));
       } else {
         const h = 5.5 + r() * 2.5;
         if (neu(i)) {
@@ -356,7 +359,7 @@ function haeuserzeilen(T, gruppe, nah, r, abend, viel) {
 
 // ab = so weit bleiben die Häuserblocks mindestens von der Strecke weg (für die Rennstrecke bei Nacht)
 export function grossstadt(T, gruppe, nah, s, r, abend, viel, ab0 = 0) {
-  const M = hausMaterialien(abend), S = sammler(gruppe);
+  const M = hausMaterialien(abend), S = sammler(gruppe), schoen = fassadenDa(), r3 = TX.zufall(78);
   const block = 64, strasse = 14;
   const R = s.r;
   for (let bx = s.x - R; bx <= s.x + R; bx += block) for (let bz = s.z - R; bz <= s.z + R; bz += block) {
@@ -376,12 +379,14 @@ export function grossstadt(T, gruppe, nah, s, r, abend, viel, ab0 = 0) {
     const stuecke = teile === 1 ? [[0, 0, inner, inner]] : teile === 2 ? [[-inner / 4, 0, inner / 2 - 2, inner], [inner / 4, 0, inner / 2 - 2, inner]]
       : [[-inner / 4, -inner / 4], [inner / 4, -inner / 4], [-inner / 4, inner / 4], [inner / 4, inner / 4]].map(([x, z]) => [x, z, inner / 2 - 2, inner / 2 - 2]);
     for (const [ox, oz, w, d] of stuecke) {
-      const hoch = kern * kern * (teile === 1 ? 170 : 70) * (0.4 + r() * 0.9) + 10 + r() * 14;
+      let hoch = kern * kern * (teile === 1 ? 170 : 70) * (0.4 + r() * 0.9) + 10 + r() * 14;
       const glas = hoch > 50 && r() < 0.75;
       const mat = glas ? M.glas[Math.floor(r() * M.glas.length)] : M.fassaden[Math.floor(r() * M.fassaden.length)];
       const ww = w * (0.75 + r() * 0.25), dd = d * (0.75 + r() * 0.25);
-      S.dazu(mat, kiste(ww, hoch, dd, bx + ox, y0, bz + oz, 0, [7, 25.6]));
-      S.dazu(M.dach[3], kiste(ww * 0.35, 2.2, dd * 0.3, bx + ox + (r() - 0.5) * ww * 0.3, y0 + hoch, bz + oz + (r() - 0.5) * dd * 0.3));   // Aufbau auf dem Dach
+      const art = glas ? 'glas' : hoch > 34 ? (r3() < 0.6 ? 'buero' : 'backstein') : artWuerfeln(r3, hoch / 3.2), a1 = (r() - 0.5) * ww * 0.3, a2 = (r() - 0.5) * dd * 0.3;
+      if (schoen) hoch = stadthaus(S, r3, { art, breit: ww, tief: dd, hoch, x: bx + ox, y: y0 + 0.3, z: bz + oz, abend }) + 0.3;
+      else S.dazu(mat, kiste(ww, hoch, dd, bx + ox, y0, bz + oz, 0, [7, 25.6]));
+      S.dazu(M.dach[3], kiste(ww * 0.35, 2.2, dd * 0.3, bx + ox + a1, y0 + hoch, bz + oz + a2));   // Aufbau auf dem Dach
       // Hochhäuser bekommen oben einen Absatz und manchmal eine Antenne
       // Nachts: Leuchtbänder in bunten Farben oben an den hohen Häusern (wie Leuchtreklame, aber ohne Schrift)
       if (abend === 'nacht' && hoch > 34 && r() < 0.55) {
@@ -390,7 +395,8 @@ export function grossstadt(T, gruppe, nah, s, r, abend, viel, ab0 = 0) {
         if (r() < 0.4) S.dazu(nm, kiste(1.2, hoch * 0.5, 0.6, bx + ox + (r() < 0.5 ? -1 : 1) * ww * 0.3, y0 + hoch * 0.4, bz + oz + (r() < 0.5 ? -1 : 1) * (dd / 2 + 0.2)));
       }
       if (hoch > 70) {
-        S.dazu(mat, kiste(ww * 0.6, hoch * 0.12, dd * 0.6, bx + ox, y0 + hoch, bz + oz, 0, [7, 25.6]));
+        if (schoen) stadthaus(S, r3, { art, breit: ww * 0.6, tief: dd * 0.6, hoch: hoch * 0.12, x: bx + ox, y: y0 + hoch, z: bz + oz, abend, ohneEG: true });
+        else S.dazu(mat, kiste(ww * 0.6, hoch * 0.12, dd * 0.6, bx + ox, y0 + hoch, bz + oz, 0, [7, 25.6]));
         if (r() < 0.5) S.dazu(M.dach[3], kiste(0.8, hoch * 0.15, 0.8, bx + ox, y0 + hoch * 1.12, bz + oz));
       }
     }

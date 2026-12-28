@@ -60,6 +60,8 @@ function normalAus(ctx, w, h, staerke = 2) {
 
 // ---------------------------------------------------------------- Fotos aus bilder/
 const FOTOS = {
+  // Hausfassaden aus Blender (js/fassaden.js): Farbe und Relief
+  ...Object.fromEntries(['altbau', 'backstein', 'buero', 'glas', 'eg_laden', 'eg_backstein', 'eg_lobby'].flatMap(n => ['', '_n'].map(e => ['fassade_' + n + e, `bilder/fassaden/${n}${e}.webp`]))),
   gras: 'bilder/gras.jpg', asphalt: 'bilder/asphalt.jpg',
   baum_fichte: 'bilder/baum_fichte.webp', baum_laub: 'bilder/baum_laub.webp', baum_pinie: 'bilder/baum_pinie.webp', baum_zypresse: 'bilder/baum_zypresse.webp', baum_palme: 'bilder/baum_palme.webp',
 };
