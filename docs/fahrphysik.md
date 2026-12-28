@@ -54,3 +54,9 @@ Dann `BESTER` oben in `tools/fahrstand.mjs` und diese Datei anpassen. Ein festge
 Der beste Stand oben gilt für das Fahrgefühl „Arcade“. Für „echter“ gibt es seit 25.11.2026 eigene Werte `echt` (Rennwagen und Supercars),
 die nur ohne Arcade-Hilfe wirken. Nachmessen: `node tools/echt.mjs`. Einzelheiten stehen in `CLAUDE.md` unter „Bekannte Grenzen“.
 Die Neigung der Karosserie und des Kopfes in der Kurve ist seit demselben Tag etwa halb so groß (nur Bild, keine Zahl in `AUTOS`).
+
+## Fahrgefühl „Neu“ beim Supercar und spannende Gegner (seit 29.12.2026)
+
+- „Neu“ beim Supercar ist ein drittes Fahrgefühl neben „Arcade“ und „echter“ (Werte `schlicht` in `js/supercars.js`). Die beiden alten sind unverändert.
+- „Tempo der Gegner: passt sich dir an“ verstellt nur, wie mutig die Computerfahrer fahren (`js/spannung.js`). Dazu kommt Windschatten für alle großen Autos.
+  Mit „immer gleich“ fährt alles genau wie vorher. Nachmessen: `node tools/spannung.mjs`.

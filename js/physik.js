@@ -380,7 +380,7 @@ export function schritt(a, T, dt) {
     maxRutschH = Math.max(maxRutschH, Math.abs(alR) * p.B / 1.6, lrx / (muR + 1e-9));
 
     // Luftwiderstand, Rollwiderstand, Untergrund
-    const Fd = 0.5 * LUFT * p.widerstand * u * au + p.rollen * p.masse * G * Math.sign(u) + gr.zieh * p.masse * G * Math.sign(u) * Math.min(1, au / 6)
+    const Fd = 0.5 * LUFT * p.widerstand * (1 - (a.sog || 0)) * u * au + p.rollen * p.masse * G * Math.sign(u) + gr.zieh * p.masse * G * Math.sign(u) * Math.min(1, au / 6)
       + (p.motorBremse || 0) * p.masse * u * (a.gas > 0 ? 0 : 1)
       + (p.turbo && u > vMax * 1.03 ? (u - vMax) * p.masse * 2.5 : 0);   // nach dem Turbo: zurück aufs normale Höchsttempo
     const Fb = (Fbf + Fbr) * Math.sign(u) * Math.min(1, au / 0.3);
@@ -664,7 +664,13 @@ function schlichtSchritt(a, gr, dt, nebenZug) {
   const p = a.p, S = p.schlicht, w = a.lenkWunsch || 0, n = 4, h = dt / n;
   const cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const boden = gr.haft > 0 ? Math.pow(gr.haft, S.belag) : 0;      // loser Boden: weniger Halt (in der Luft: gar keiner)
-  const halt = p.haft * S.haft * boden * G;                        // so viel Kurvenkraft geht höchstens (m/s²)
+  // Kurvenkraft (m/s²), mehr geht nicht. Supercars (S.abtrieb): Bei hohem Tempo drücken die Flügel mit.
+  const halt = p.haft * S.haft * boden * (G + (S.abtrieb ? 0.5 * LUFT * p.abtrieb * a.u * a.u / p.masse : 0));
+  // Supercars (S.teilen): Reifen können nicht alles zugleich. Wer voll bremst, dem fehlt ein Teil des Halts zum Lenken –
+  // also vor der Kurve bremsen und beim Einlenken die Bremse lösen. Dafür dreht das Auto beim Bremsen williger ein
+  // (S.eindreh), weil das Gewicht auf die Vorderräder drückt. So machen es auch Assetto Corsa und Forza.
+  const bremst = a.u > 3 ? a.brems : 0;
+  const haltQ = halt * (1 - (S.teilen || 0) * bremst);
   const hand = !!a.handbremse && a.u > 0.5;
   let beta = 0, axLetzt = 0;
   for (let k = 0; k < n; k++) {
@@ -675,7 +681,7 @@ function schlichtSchritt(a, gr, dt, nebenZug) {
       // Bis zum Lenkrad-Ausschlag 1/direkt wird die Kurve immer enger – dort ist die engste Kurve erreicht, die der Boden hält.
       // Wer noch weiter einlenkt, dreht die Nase weiter hinein, als das Auto fahren kann: Das Heck kommt, das Auto driftet
       // (dreh, mit Gas noch mehr). Mit Handbremse fliegt das Heck sofort herum.
-      const grenz = halt / Math.max(au, 2), kante = 1 / S.direkt;
+      const grenz = haltQ * (1 + (S.eindreh || 0) * bremst) / Math.max(au, 2), kante = 1 / S.direkt;
       // Das Heck kommt nur, wenn man stark einlenkt (mehr als querAb) UND Gas gibt. Ohne Gas lenkt das Auto ganz normal.
       const ab = S.querAb ?? kante;
       const lin = Math.min(1, Math.abs(w) * S.direkt), ueber = Math.max(0, Math.abs(w) - ab) / (1 - ab) * (S.querAb ? Math.max(0, a.gas) : 1);
@@ -690,12 +696,12 @@ function schlichtSchritt(a, gr, dt, nebenZug) {
       a.r += (rZiel - a.r) * Math.min(1, h * S.folgen);
     }
     // 2. Die Reifen holen das Rutschen zurück – höchstens mit dem Halt des Bodens (blockierte Hinterräder: weniger)
-    const quer = cl(-S.steif * v, -halt, halt) * (hand ? 0.75 : 1);
+    const quer = cl(-S.steif * v, -haltQ, haltQ) * (hand ? 0.75 : 1);
     // 3. Gas, Bremse, Luft und Boden
     let ax = 0;
     // (Reifen, die gerade mit aller Kraft das Rutschen halten, können nicht auch noch voll beschleunigen: Im Drift bleibt "zugQuer" davon.)
     const frei = 1 - (1 - S.zugQuer) * Math.min(1, Math.abs(quer) / Math.max(halt, 0.01)) ** 2;
-    if (a.gas > 0 && u > -0.5) ax += a.gas * Math.min(Math.min(p.schubMax, p.leistung / Math.max(au, 1)) * (p.schub || 1) / p.masse, halt * S.zug * frei) * nebenZug * (hand ? 0.5 : 1);
+    if (a.gas > 0 && u > -0.5) ax += a.gas * Math.min(Math.min(p.schubMax, p.leistung / Math.max(au, 1)) * (p.schub || 1) / p.masse, halt * S.zug * frei) * nebenZug * (hand ? 0.5 : 1) * (S.abregeln ? cl((p.vMax * 1.03 - u) / (p.vMax * 0.12), 0, 1) : 1);
     if (a.brems > 0) {
       if (u > 0.3) ax -= a.brems * halt * S.brems;
       else if (a.gas <= 0) ax -= a.brems * p.schubMax * 0.7 / p.masse * cl(((p.rueck || 8) + u) / ((p.rueck || 8) * 0.25), 0, 1);   // im Stand: rückwärts
@@ -703,7 +709,7 @@ function schlichtSchritt(a, gr, dt, nebenZug) {
     if (u < -0.3 && a.gas > 0) ax += a.gas * halt * 0.5;
     if (hand) ax -= halt * S.handBrems;
     const sgn = u > 0.05 ? 1 : u < -0.05 ? -1 : 0;
-    ax -= sgn * (0.5 * LUFT * p.widerstand * u * u / p.masse + p.rollen * G + gr.zieh * G);
+    ax -= sgn * (0.5 * LUFT * p.widerstand * (1 - (a.sog || 0)) * u * u / p.masse + p.rollen * G + gr.zieh * G);
     axLetzt = ax;
     a.u += (ax + v * a.r) * h;
     a.v += (quer - u * a.r) * h;

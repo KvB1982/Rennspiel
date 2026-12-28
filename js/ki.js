@@ -161,6 +161,10 @@ export function linieFuer(T, L, p, echt) {
   return { ...L, tempo: tempoPlan(T, L.kr, p, p.echt.sicher, p.echt.bremsen) };
 }
 
+// Zweiter Tempo-Plan für mutige Computerfahrer (gehört zu staerke 1,2): Er nutzt aus, dass ihre Autos dieselbe Arcade-Hilfe
+// haben wie deins und deshalb in der Kurve mehr aushalten, als der normale Plan annimmt.
+export const mutigerPlan = (T, L, p) => tempoPlan(T, L.kr, p, 0.9 * 1.44, 0.8 / 1.44 * 1.25);
+
 // Ein Computerfahrer. staerke 0.8 … 1.0 = wie nah am Höchsttempo er fährt.
 export function neuerFahrer(staerke = 0.95, mut = 0.5) {
   return { staerke, mut, extra: 0, extraZiel: 0, fehlerZeit: 0, fehler: 0 };
@@ -194,6 +198,9 @@ export function fahren(f, a, T, L, andere, dt) {
   let bremsWegen = Infinity;
   f.extraZiel = 0;
   const hind = [];
+  // Mit Rennleitung (spannung.js) schlängeln sich die Computerfahrer mutiger durch den Verkehr: engere Lücken, schnellere Ausweicher,
+  // spätes Bremsen. Vorher verloren sie dort ein Viertel ihrer Zeit, und bei Verkehr gab es kein Rennen mehr.
+  const mutigV = !!f.spannend, bv = mutigV ? 40 : 16;
   for (const b of andere) {
     if (b === a) continue;
     let ab = b.s - a.s;
@@ -203,7 +210,7 @@ export function fahren(f, a, T, L, andere, dt) {
     // auch wer gerade neben mir ist, zählt noch (sonst lenkt man beim Vorbeifahren zu früh zurück)
     const neben = -((b.lang || 5) / 2 + 3) * sc;
     if (ab <= neben || ab > Math.max(30 * sc, rel * 2.6 + 10 * sc) || (a.u <= b.u - 0.5 * sc && ab > 0)) continue;
-    const breit = (b.breit ? b.breit / 2 + 1.5 : 2.6) * sc;
+    const breit = (b.breit ? b.breit / 2 + (mutigV ? 1.05 : 1.5) : 2.6) * sc;
     const linie = L.off[T.index(b.s)] || 0;   // wo meine Linie an seiner Stelle verläuft
     hind.push({ b, ab, rel, breit, plan: linie + f.extra, linie });
   }
@@ -213,27 +220,40 @@ export function fahren(f, a, T, L, andere, dt) {
     const { b, ab, rel, breit } = vorn;
     const linB = L.off[T.index(b.s)] || 0;
     // Ist an dieser Stelle (seitlich d) frei? Andere Hindernisse kurz dahinter zählen mit.
-    const frei = d => Math.abs(d) <= hbRand + 0.3 * sc && !hind.some(h => h !== vorn && h.ab < ab + 45 * sc && Math.abs(h.b.d - d) < h.breit);
-    const dL = b.d + breit + 0.4 * sc, dR = b.d - breit - 0.4 * sc;
-    const seiten = [dL, dR].filter(frei).sort((p, q) => Math.abs(p - vorn.plan) - Math.abs(q - vorn.plan));
+    const frei = d => Math.abs(d) <= hbRand + 0.3 * sc && !hind.some(h => h !== vorn && h.ab < ab + (mutigV ? 28 : 45) * sc && Math.abs(h.b.d - d) < h.breit);
+    const luft = mutigV && b.breit ? 0.02 : 0.4 * sc;
+    const dL = b.d + breit + luft, dR = b.d - breit - luft;
+    // (mutig: Ist links und rechts vom Vordermann zu, zählt auch die nächste Lücke daneben)
+    const luecken = [dL, dR];
+    if (mutigV && b.breit && !luecken.some(frei)) for (const h of hind) if (h !== vorn && h.ab < ab + 28 * sc) luecken.push(h.b.d + h.breit + luft, h.b.d - h.breit - luft);
+    const seiten = luecken.filter(d => frei(d) && Math.abs(d - b.d) >= breit).sort((p, q) => Math.abs(p - vorn.plan) - Math.abs(q - vorn.plan));
     if (seiten.length) f.extraZiel = seiten[0] - linB;
     // so spät wie möglich bremsen: erst wenn der Bremsweg knapp wird und ich noch nicht daneben bin
     if (ab > 0 && (!seiten.length || Math.abs(a.d - b.d) < breit)) {
       const halt = 6 * sc + (b.lang ? b.lang / 2 + 2.4 : 0) * sc;
-      if (ab < halt + rel * rel / 16 + 6 * sc) bremsWegen = Math.min(bremsWegen, Math.max(0, b.u) + Math.sqrt(Math.max(0, 16 * (ab - halt))));
+      if (ab < halt + rel * rel / (vorn.b.breit ? bv : 16) + 6 * sc) bremsWegen = Math.min(bremsWegen, Math.max(0, b.u) + Math.sqrt(Math.max(0, (vorn.b.breit ? bv : 16) * (ab - halt))));
     }
   }
-  f.extra += (f.extraZiel - f.extra) * Math.min(1, dt * (vorn && vorn.b.breit ? 2.5 : 1.5));
+  // Nie ganz stehen bleiben: Sonst warten ein Computerfahrer und ein Auto im Gegenverkehr ewig aufeinander
+  if (mutigV && vorn && vorn.b.breit) {
+    // Bist du so schnell, dass die Gegner ganz mutig fahren müssen (staerke über 1,1), schubsen sie leichte Autos auch mal weg – wie du.
+    const rempeln = Math.max(0, Math.min(1, (f.staerke - 1.1) / 0.1));
+    bremsWegen = Math.max(bremsWegen, 7, Math.abs(a.u) * rempeln);
+  }
+  f.extra += (f.extraZiel - f.extra) * Math.min(1, dt * (vorn && vorn.b.breit ? (mutigV ? 5 : 2.5) : 1.5));
   const lin = L.off[a.idx] || 0;
   f.extra = Math.max(-hbRand - lin, Math.min(hbRand - lin, f.extra));
 
   // kleine Fehler: manchmal zu spät bremsen oder etwas neben der Linie
   f.fehlerZeit -= dt;
-  if (f.fehlerZeit <= 0) { f.fehlerZeit = 4 + Math.random() * 8; f.fehler = (Math.random() - 0.5) * (1 - f.staerke) * 6; }
+  if (f.fehlerZeit <= 0) { f.fehlerZeit = 4 + Math.random() * 8; f.fehler = (Math.random() - 0.5) * Math.max(f.spannend ? 0.05 : 0, 1 - f.staerke) * 6; }
 
   a.lenkWunsch = lenkZurLinie(a, T, L, f.extra + f.fehler * sc);
   const i = T.index(a.s + Math.abs(a.u) * 0.25);
   let ziel = L.tempo[i] * f.staerke;
+  // Mutiger als der Plan (staerke über 1, nur mit der Rennleitung aus spannung.js): Dann zählt ein zweiter Plan, der auch
+  // früher genug bremst. Den normalen Plan einfach schneller zu fahren, endet im Kies.
+  if (f.staerke > 1 && L.mutig) ziel = L.tempo[i] + (L.mutig[i] - L.tempo[i]) * Math.min(1.2, (f.staerke - 1) / 0.2);
   if (f.mal) ziel *= f.mal;   // abgefahrene Reifen: langsamer durch die Kurven
   if (Math.abs(f.extra) > 1 * sc) ziel *= 0.98;
   ziel = Math.min(ziel, bremsWegen);

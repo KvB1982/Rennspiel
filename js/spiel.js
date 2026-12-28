@@ -18,6 +18,7 @@ import { SUPERCARS, LACKE, supercar } from './supercars.js';
 import { inApp, istApfelGeraet, teilPlugin } from './native.js';
 import { zeitText as rallyeZeit, BEIFAHRER_WORTE } from './rallye.js';
 import { baueRennen, TEMPO } from './rennbau.js';
+import { koennenMerken, rallyeMerken } from './spannung.js';
 import { Rekorder, raster, SCHRITT, SCHRITTE_MAX } from './rekorder.js';
 import { Stand, PROFILE_MAX } from './stand.js';
 import { RALLYEAUTOS, rallyeauto } from './rallyeautos.js';
@@ -33,6 +34,8 @@ const STANDARD = {
   rallyeauto: 'sturmfalke', lack_rallye: 0, beifahrer: 'beides', ansagen: 'an',   // ansagen: Der Streckensprecher sagt „Letzte Runde!“, „Bestzeit!“ …
   kamera_rallye: 'hinten', kopfneigen: 'wenig',
   supercar: 'falkner', lack: 0, verkehr: 'normal', runden_super: 1, gegner_super: 5,
+  gegnerart: 'spannend',   // Tempo der Gegner: 'spannend' = passt sich dir an (js/spannung.js), 'fest' = immer gleich (wie bis Dezember 2026)
+  koennen: {},             // wie schnell du bist, je Fahrzeug, Fahrgefühl und Strecke (lernt das Spiel in jedem Rennen)
   gegner: 7, staerke: 'mittel', runden: 3, farbe: 0, kamera: 'hinten',
   kamera_klein: 'hinten',   // kleine Autos: hinter dem Auto, im Cockpit oder neben der Bahn stehen ('stand')
   bremshilfe: true, lenkhilfe: false, traktion: true, arcade: true, autogas: false, grafik: 'hoch', linie: true, boxen: true,
@@ -63,6 +66,7 @@ function einstLaden() {
   if (E.kopfneigen === true) E.kopfneigen = 'wenig'; else if (E.kopfneigen === false) E.kopfneigen = 'aus';   // früher gab es nur an und aus
   if (!(E.kopfneigen in KOPF_STUFEN)) E.kopfneigen = 'wenig';
   E.werkstatt = JSON.parse(JSON.stringify(E.werkstatt || {}));   // eigene Kopie (sonst schreiben alle Profile in dieselbe Liste)
+  E.koennen = { ...(E.koennen || {}) };
   E.abstimmungen = JSON.parse(JSON.stringify(E.abstimmungen || {}));   // dasselbe für die Abstimmungen mit Namen
   if (E.kamera_rallye === 'haube') E.kamera_rallye = 'cockpit';   // die Motorhauben-Kamera ist jetzt ein richtiges Cockpit
 }
@@ -198,13 +202,16 @@ export function starteSpiel() {
     };
     const rennenAn = E.modus === 'rennen', modell = istKlein(), slot = E.fahrzeug === 'slot', sup = E.fahrzeug === 'super', drift = E.fahrzeug === 'drift';   // modell = eines der kleinen Autos
     const rallye = E.fahrzeug === 'rallye';
+    const GEGNERART = [['spannend', 'passt sich dir an'], ['fest', 'immer gleich']];
     if (rallye) {
       zeile('Stärke der anderen Fahrer', 'staerke', [['leicht', 'leicht'], ['mittel', 'mittel'], ['schwer', 'schwer']]);
+      zeile('Tempo der Gegner', 'gegnerart', GEGNERART);
       zeile('Beifahrer', 'beifahrer', [['beides', 'spricht und zeigt'], ['bild', 'nur zeigen'], ['aus', 'aus']]);
       zeile('Kamera', 'kamera_rallye', [['hinten', 'hinter dem Auto'], ['weit', 'weiter weg'], ['cockpit', 'im Cockpit']]);
     } else if (sup) {
       zeile('Gegner', 'gegner_super', [3, 5, 7].map(n => [n, String(n)]), rennenAn);
       zeile('Stärke der Gegner', 'staerke', [['leicht', 'leicht'], ['mittel', 'mittel'], ['schwer', 'schwer']], rennenAn);
+      zeile('Tempo der Gegner', 'gegnerart', GEGNERART, rennenAn);
       zeile('Runden', 'runden_super', (strecke(E.strecke_super).rundenMax ? [1, 2] : [1, 2, 3, 5]).map(n => [n, String(n)]), rennenAn);
       // Verkehr gibt es nur auf Straßen – auf einer Rennstrecke (Hohenburg-Schleife) sind die Supercars unter sich
       zeile('Verkehr', 'verkehr', [['aus', 'keiner'], ['wenig', 'wenig'], ['normal', 'normal'], ['viel', 'viel']], !!strecke(E.strecke_super).strasse);
@@ -212,6 +219,7 @@ export function starteSpiel() {
       zeile('Gegner', 'gegner', (modell ? [1, 2, 3] : [3, 5, 7, 9]).map(n => [n, String(n)]), rennenAn);
       if (modell && E.gegner > 3) E.gegner = 3;
       zeile('Stärke der Gegner', 'staerke', [['leicht', 'leicht'], ['mittel', 'mittel'], ['schwer', 'schwer']], rennenAn);
+      zeile('Tempo der Gegner', 'gegnerart', GEGNERART, rennenAn);
       // sehr lange Strecken (rundenMax): höchstens zwei Runden – eine dauert schon so lange wie sonst ein ganzes Rennen
       zeile('Runden', 'runden', (modell ? [3, 5, 10, 20] : !sup && strecke(E.strecke).rundenMax ? [1, 2] : [1, 3, 5, 10]).map(n => [n, String(n)]), rennenAn);
     }
@@ -227,9 +235,10 @@ export function starteSpiel() {
     zeile('Bremshilfe', 'bremshilfe', [[true, 'an'], [false, 'aus']], !slot);
     zeile('Lenkhilfe', 'lenkhilfe', [[true, 'an'], [false, 'aus']], !slot);
     // Arcade-Hilfe (Rennwagen und Supercars): direkte Lenkung, und der Computer hilft unsichtbar, auf der Straße zu bleiben
-    // Rallye: dazu „Neu“ = das schlichte Fahrmodell ohne ziehende Hilfen (schlichtSchritt in physik.js), zum Vergleichen mit den alten
-    if (E.arcade === 'neu' && E.fahrzeug !== 'rallye') E.arcade = true;
-    zeile('Fahrgefühl', 'arcade', E.fahrzeug === 'rallye' ? [[true, 'Arcade'], [false, 'echter'], ['neu', 'Neu (zum Ausprobieren)']] : [[true, 'Arcade'], [false, 'echter']], !modell || E.fahrzeug === 'modell');
+    // Rallye und Supercars: dazu „Neu“ = das schlichte Fahrmodell ohne ziehende Hilfen (schlichtSchritt in physik.js), zum Vergleichen mit den alten
+    const neuGeht = rallye || sup;
+    if (E.arcade === 'neu' && !neuGeht) E.arcade = true;
+    zeile('Fahrgefühl', 'arcade', neuGeht ? [[true, 'Arcade'], [false, 'echter'], ['neu', 'Neu (zum Ausprobieren)']] : [[true, 'Arcade'], [false, 'echter']], !modell || E.fahrzeug === 'modell');
     zeile('Traktionskontrolle', 'traktion', [[true, 'an'], [false, 'aus']], !slot && !drift);
     // Drift-Hilfe: dreht das Auto zurück, bevor es sich ganz quer stellt (gleiche Einstellung wie die Traktionskontrolle)
     zeile('Drift-Hilfe', 'traktion', [[true, 'an'], [false, 'aus (schwer)']], drift);
@@ -354,14 +363,16 @@ export function starteSpiel() {
       klang.schweigen();
       klang.motorLaden(sup ? E.supercar : rallye ? E.rallyeauto : E.fahrzeug);
       if (rallye) klang.stimmeLaden('beifahrer', BEIFAHRER_WORTE); else klang.stimmeLaden('sprecher', SPRECHER_WORTE);
-      rennen = baueRennen(E, T, ganz ? app.rallyeStand.nr + 1 : 0);   // Auto, Gegner, Hilfen (js/rennbau.js)
+      // Ganze Rallye: „Nochmal“ soll dieselben Gegner-Zeiten bringen – deshalb zählt der Stand von der ersten Fahrt auf dieser Prüfung
+      const koennen = ganz ? (app.rallyeStand.koennen ||= [])[app.rallyeStand.nr] ||= E.koennen : E.koennen, F = { ...E, koennen };
+      rennen = baueRennen(F, T, ganz ? app.rallyeStand.nr + 1 : 0);   // Auto, Gegner, Hilfen (js/rennbau.js)
       kurven = rennen.L && !modell && !rallye ? kurvenFinden(T, rennen.LS, rennen.ich.a.p) : null;
       // Aufnahme der Fahrt beginnt: alles aufschreiben, was man zum Nachfahren wissen muss
-      rek.start({ wann: new Date().toISOString(), strecke: id, rallyeNr: ganz ? app.rallyeStand.nr + 1 : 0, E: JSON.parse(JSON.stringify(E)),
+      rek.start({ wann: new Date().toISOString(), strecke: id, rallyeNr: ganz ? app.rallyeStand.nr + 1 : 0, E: JSON.parse(JSON.stringify(F)),
         ampelAus: rennen.ampelAus ?? null, geraet: { ua: navigator.userAgent, breite: innerWidth, hoehe: innerHeight, punkte: devicePixelRatio || 1, app: inApp } });
       eingabe.autoGas = E.autogas && !slot;
       eingabe.sanft = 1;   // (früher lenkten die Tasten beim ferngesteuerten Auto langsamer – jetzt soll es direkt einlenken)
-      eingabe.handbremseDa = drift || rallye || E.fahrzeug === 'modell';
+      eingabe.handbremseDa = drift || rallye || E.fahrzeug === 'modell' || !!rennen.ich.a.schlicht;
       if (E.modus === 'zeit' || rallye) {
         const g = ladeGeist(id, E.fahrzeug + geistArt());
         if (g) { rennen.setzeGeist(g); }
@@ -388,7 +399,7 @@ export function starteSpiel() {
       zeige('menue', false); zeige('laden', false); zeige('ergebnis', false); zeige('pause', false); zeige('hud', true);
       eingabe.neigung.kalibrieren();   // so wie man das Gerät beim Start hält, ist „geradeaus“
       pedaleZeigen();
-      $('hHilfe').textContent = eingabe.quelle === 'handy' || empfang.verbunden ? (slot ? 'Spur wechseln: an einer gelben Weiche nach links oder rechts lenken' : drift || rallye ? 'Handbremse: Gas und Bremse gleichzeitig' : E.fahrzeug === 'modell' ? 'Quer stellen: Gas und Bremse gleichzeitig' : '')
+      $('hHilfe').textContent = eingabe.quelle === 'handy' || empfang.verbunden ? (slot ? 'Spur wechseln: an einer gelben Weiche nach links oder rechts lenken' : drift || rallye ? 'Handbremse: Gas und Bremse gleichzeitig' : E.fahrzeug === 'modell' ? 'Quer stellen: Gas und Bremse gleichzeitig' : rennen.ich.a.schlicht ? 'Handbremse: Gas und Bremse gleichzeitig' : '')
         : eingabe.neigung.an && (drift || rallye) ? 'Gerät wie ein Lenkrad drehen   Gas rechts, Bremse links   Handbremse: beide zugleich'
         : eingabe.neigung.an ? (slot ? 'Gerät neigen = Spur wechseln (an einer gelben Weiche)   Gas rechts, Bremse links' : 'Gerät wie ein Lenkrad drehen   Gas rechts, Bremse links (im Stand: rückwärts)' + (E.kippbremse ? '   oder Gerät zu dir kippen = bremsen' : '') + '   Mitte neu setzen: Pause ⏸')
         : E.neigen && neigenGeht ? 'Der Bewegungssensor ist nicht erlaubt – Seite neu laden und „Erlauben“ tippen'
@@ -396,7 +407,7 @@ export function starteSpiel() {
         : E.fahrzeug === 'modell' ? 'Lenken ← →   Gas ↑   Bremse ↓ (im Stand: rückwärts)   Quer stellen Leertaste   Kamera C   Pause P   Zurück auf die Strecke R'
         : rallye ? 'Lenken ← →   Gas ↑   Bremse ↓   Handbremse Leertaste   Kamera C   Pause P   Zurück auf den Weg R'
         : slot ? 'Gas ↑   Bremse ↓   Spur wechseln ← → (an einer gelben Weiche)   Kamera C   Pause P'
-        : sup ? 'Lenken ← →   Gas ↑   Bremse ↓ (im Stand: rückwärts)   Kamera C   Pause P   Zurück auf die Straße R'
+        : sup ? 'Lenken ← →   Gas ↑   Bremse ↓ (im Stand: rückwärts)   ' + (rennen.ich.a.schlicht ? 'Handbremse Leertaste   ' : '') + 'Kamera C   Pause P   Zurück auf die Straße R'
         : 'Lenken ← →   Gas ↑   Bremse ↓ (im Stand: rückwärts)   Kamera C   Pause P   Zurück auf die Strecke R';
       kartenGrund = null;
       laeuft = true; pausiert = false; fertigGezeigt = false; zeitRest = 0; letzteZeit = performance.now(); app.rennen = rennen; app.T = T; app.kamera = kamera;
@@ -672,7 +683,10 @@ export function starteSpiel() {
     } else { $('hPlatz').innerHTML = '⏱'; $('hRunde').textContent = c.runde > 0 ? 'Runde ' + c.runde : 'Anlauf zur Startlinie'; }
     // Liste der Fahrer
     if (R.modus === 'rennen') {
-      $('hListe').innerHTML = R.reihenfolge.map(o => `<div class="${o.ich ? 'ich' : ''}"><b>${o.platz}</b><i style="background:#${o.farbe.toString(16).padStart(6, '0')}"></i>${o.ich ? 'Du' : o.name}${o.ziel !== null ? ' 🏁' : ''}</div>`).join('');
+      // Abstand zu dir in Sekunden, zweimal pro Sekunde neu (sonst flimmert es): −1,2 = er ist 1,2 s vor dir, +0,8 = er ist hinter dir
+      if (R.leitung && !(R.zeit - app.abUhr < 0.5 && R.zeit >= app.abUhr)) { app.abUhr = R.zeit; for (const o of R.autos) o.abText = o.ich || o.ziel !== null || o.abstandIch == null ? '' : `<span>${o.abstandIch > 0 ? '−' : '+'}${Math.abs(o.abstandIch).toFixed(1).replace('.', ',')}</span>`; }
+      const ab = o => R.leitung && c.ziel === null && R.phase === 'los' ? o.abText || '' : '';
+      $('hListe').innerHTML = (R.reihenfolge || R.autos).map(o => `<div class="${o.ich ? 'ich' : ''}"><b>${o.platz}</b><i style="background:#${o.farbe.toString(16).padStart(6, '0')}"></i>${o.ich ? 'Du' : o.name}${o.ziel !== null ? ' 🏁' : ''}${ab(o)}</div>`).join('');
     } else $('hListe').innerHTML = '';
     // Zeiten
     const jetzt = c.runde > 0 ? R.zeit - c.rundeStart : 0;
@@ -715,6 +729,7 @@ export function starteSpiel() {
       const st = c.tb.stufe;
       hin += a.turbo > 0 ? '<b class="turbo an">🔥 TURBO</b>' : st > 0 ? `<b class="turbo s${st}">${'⚡'.repeat(st)}</b>` : '';
     }
+    if (a.sog > 0.12) hin += '<span class="sog">💨 Windschatten</span>';
     if (hin !== app.hinAlt) { $('hKurve').innerHTML = hin; app.hinAlt = hin; }
     $('hud').classList.toggle('turbo', a.turbo > 0);
     // Ampel
@@ -745,7 +760,17 @@ export function starteSpiel() {
     if (gl) { ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.arc(k.x(gl.x), k.y(gl.z), 4, 0, 7); ctx.fill(); }
   }
 
+  // Nach dem Rennen merkt sich das Spiel, wie schnell du warst. Beim nächsten Mal fahren die Gegner gleich von Anfang an passend.
+  function lernen(R) {
+    if (E.gegnerart !== 'spannend' || R.ich.ziel === null) return;
+    if (R.rallye) rallyeMerken(E, gefuehlVon(E), T.def.id, R.ich.ziel / R.tPlan);
+    else if (R.leitung && R.leitung.gemessen > 4) koennenMerken(E, schluessel(E), T.def.id, R.leitung.niveau);
+    merken();
+  }
   function ergebnisZeigen() {
+    // ehrlich dazusagen, wie schnell die Gegner diesmal gefahren sind (100 % = genau nach Tempo-Plan)
+    const L = rennen.leitung;
+    $('eGegner').textContent = L ? `Tempo der Gegner: ${Math.round(L.niveau * 100)} % – angepasst an dich` : rennen.rallye && E.gegnerart === 'spannend' ? 'Die Zeiten der anderen sind an dich angepasst.' : '';
     const R = rennen;
     $('eWeiter').hidden = true;
     if (R.rallye) return ergebnisRallye();
@@ -939,7 +964,7 @@ export function starteSpiel() {
       app.warDienst = dienst;
       // Ampel piept
       if (R.phase === 'ampel' && R.ampel !== app.letzteAmpel) { if (R.ampel > 0) klang.signal('ampel'); app.letzteAmpel = R.ampel; }
-      if (R.phase === 'fertig' && !fertigGezeigt) { fertigGezeigt = true; const dieses = R; setTimeout(() => { if (laeuft && rennen === dieses) ergebnisZeigen(); }, 1200); }   // wer inzwischen im Menü ist oder neu gestartet hat, bekommt kein Ergebnis mehr darübergelegt
+      if (R.phase === 'fertig' && !fertigGezeigt) { fertigGezeigt = true; lernen(R); const dieses = R; setTimeout(() => { if (laeuft && rennen === dieses) ergebnisZeigen(); }, 1200); }   // wer inzwischen im Menü ist oder neu gestartet hat, bekommt kein Ergebnis mehr darübergelegt
       // Rallye: Der Beifahrer liest die nächste Ansage vor
       if (R.rallye && R.ansageNeu) { const g = R.ansageNeu; R.ansageNeu = null; if (E.beifahrer === 'beides' && !klang.sagen('beifahrer', g.worte, g.s - R.weg < 90 ? 1.12 : 1)) sprecher.sagen(g.sprache, g.s - R.weg); }   // zuerst die Aufnahmen; fehlt eine, liest die Stimme des Geräts
       }

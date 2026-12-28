@@ -245,7 +245,7 @@ export function zuschauerStellen(T, ansagen) {
 // ---------------------------------------------------------------- Die Prüfung
 export class Etappe {
   // auto = id des Rallyeautos, lack = Farbe (oder null), staerke = wie schnell die anderen sind, nr = Nummer der WP
-  constructor(T, { auto = 'sturmfalke', lack = null, staerke = 'mittel', nr = 1, nummer = 1, sport = false } = {}) {
+  constructor(T, { auto = 'sturmfalke', lack = null, staerke = 'mittel', nr = 1, nummer = 1, sport = false, nah = null } = {}) {
     this.T = T; this.modus = 'rallye'; this.rallye = true; this.nr = nr;
     this.super = true; this.slot = false; this.boxen = false; this.verkehr = null; this.runden = 1; this.sc = 1;
     const S = rallyeauto(auto);
@@ -273,7 +273,15 @@ export class Etappe {
     // Zeiten der anderen: Tempo-Plan mal ihrem Faktor (dazu etwas Zufall je Prüfung)
     const r = zufallAus(T.def.id + staerke);
     const tZiel = zeitBei(T, this.plan, this.zielS);
-    this.rivalen = rivalen(staerke).map(R => {
+    this.tPlan = tZiel;
+    // nah (Menü „Tempo der Gegner: passt sich dir an“): { mal, von, bis } – die Zeiten liegen rund um deine übliche Zeit (siehe spannung.js)
+    const rn = nah && zufallAus(T.def.id + staerke + nah.mal);
+    if (nah) this.rivalen = rivalen(staerke).map((R, k, alle) => {
+      const f = nah.mal * (nah.von + (nah.bis - nah.von) * k / (alle.length - 1) + (rn() - 0.5) * 0.012);
+      const zw = this.zwS.map(s => zeitBei(T, this.plan, s) * f * (1 + (rn() - 0.5) * 0.012));   // mal ist einer am Anfang schneller, mal am Ende
+      return { ...R, faktor: f, zw, zeit: tZiel * f };
+    });
+    else this.rivalen = rivalen(staerke).map(R => {
       const f = R.faktor * (1 + (r() - 0.5) * 0.03) * (sport ? SPORT_GEGNER : 1);
       return { ...R, zw: this.zwS.map(s => zeitBei(T, this.plan, s) * f), zeit: tZiel * f };
     });

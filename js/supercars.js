@@ -41,6 +41,12 @@ const BASIS = {
   // und die Bremshilfe bremst etwas weiter herunter (kurve). Die Werte hier ersetzen die gleichnamigen in arcade.
   echtHilfe: { rand: 2, frei: 0.24, griff: 1.2, halt: 1.2, kurve: 0.97 },
   echt: { schraeg: 0.12, lin: 1, steil: 2, unter: { ab: 0.6, tempo: 12, brems: 0.7, bremsH: 0.4 }, folgen: 60, last: 0.4, kurvenAbs: 0.8, sicher: 0.82, bremsen: 0.75, voraus: 0.5, kurve: 0.98, neben: 0.7, esp: { beta: 0.1, dreh: 14, heck: 3, quer: 0.3 } },
+  // Fahrgefühl „Neu“ (seit 29.12.2026, siehe schlichtSchritt in physik.js und rallyeautos.js): dasselbe schlichte Fahrmodell wie bei der
+  // Rallye, abgestimmt für Asphalt. Keine unsichtbare Hand am Straßenrand, das Auto rutscht wirklich, und das Gewicht zählt:
+  // teilen = so viel Kurvenhalt kostet eine volle Bremse, eindreh = so viel williger dreht es beim Bremsen ein,
+  // abtrieb = Flügel drücken bei Tempo, abregeln = kurz vor dem Höchsttempo lässt der Schub nach.
+  schlicht: { haft: 1.65, belag: 0.6, direkt: 3.5, kreis: 6.5, langsam: 2, dreh: 1.8, gas: 0.4, driftAuf: 3, driftAb: 8, stabil: 1.5, folgen: 30, steif: 12, zug: 1.4, zugQuer: 0.35, brems: 1.6, handDreh: 1.8, handStabil: 0.5, handBrems: 0.35, kurve: 1.1, wand: 0.7, querAb: 0.6,
+    teilen: 0.25, eindreh: 0.3, abtrieb: true, abregeln: true },
   gaenge: 7, drehzahlMax: 8500, rueck: 8, abregeln: true,
   schritte: 8, unten: 3,
   tcRest: 0.82,                     // Traktionskontrolle lässt mehr Haftung für die Kurve übrig als beim Rennwagen

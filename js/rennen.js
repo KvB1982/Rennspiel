@@ -139,10 +139,10 @@ export class Rennen {
         a.lenkWunsch = eingabe.lenk; a.gas = eingabe.gas; a.brems = eingabe.brems;
         // Handbremse: eigene Taste, oder Gas und Bremse gleichzeitig (so geht es auch mit dem Handy-Lenkrad und den Pedalen)
         const hand = !!(eingabe.hand || (eingabe.gas > 0.5 && eingabe.brems > 0.5));
-        a.handbremse = this.drift && hand;
+        a.handbremse = (this.drift || !!a.schlicht) && hand;   // (a.schlicht: Supercar im Fahrgefühl „Neu“)
         // Ferngesteuertes Auto: Die „Handbremse“ wirft nur das Heck herum (Drift im Bild) – die Reifen halten weiter
         a.driftHand = this.art === 'modell' && hand;
-        if (hand && this.turbo) a.brems = 0;
+        if (hand && (this.turbo || a.schlicht)) a.brems = 0;
         if (this.hilfe.lenken) a.lenkWunsch = Math.max(-1, Math.min(1, eingabe.lenk * 0.6 + lenkZurLinie(a, T, this.L) * 0.55));
         c.hilfeBremst = this.hilfe.bremsen ? bremsHilfe(a, T, this.LS) : false;
         if (c.ziel !== null && this.modus === 'rennen') { fahren(c.auslauf || (c.auslauf = neuerFahrer(0.7)), a, T, this.LG, andere, dt); }
@@ -169,6 +169,7 @@ export class Rennen {
         if (c.steckt > 3) { aufStrecke(a, T, a.s + (this.verkehr ? 12 : 1) * this.sc, this.L.off[a.idx] || 0); c.steckt = 0; c.wegS = a.s; c.wegUhr = 0; }
       }
     }
+    if (this.leitung) this.leitung.schritt(dt);   // spannende Rennen: Tempo der Gegner, Windschatten (spannung.js)
     this.zusammenstoesse();
     if (this.verkehr) {
       const rennerA = this.autos.map(c => c.a);
@@ -228,6 +229,7 @@ export class Rennen {
   // Slotcar-Rennen: nur Gas und Spurwechsel
   slotUpdate(dt, eingabe, steht) {
     const T = this.T;
+    if (this.leitung) this.leitung.schritt(dt);
     for (const c of this.autos) {
       const a = c.a;
       if (this.boxen && !steht) this.boxUpdate(c, dt);

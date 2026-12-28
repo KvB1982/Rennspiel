@@ -55,6 +55,7 @@ h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 1.5px; color: v
 #hListe div.ich { background: rgba(227,52,47,.85); }
 #hListe i { display: inline-block; width: 4px; border-radius: 2px; }
 #hListe b { width: 18px; text-align: right; }
+#hListe div:not(.rallye) span { margin-left: auto; padding-left: 8px; opacity: .85; font-variant-numeric: tabular-nums; }
 #hZeiten { position: absolute; right: max(14px, env(safe-area-inset-right)); top: 60px; text-align: right; font-size: 18px; display: grid; gap: 3px; }
 #hZeiten .gross { font-size: 30px; font-weight: bold; }
 #hZeiten .gut { color: var(--gruen); } #hZeiten .schlecht { color: #ff6b5e; } #hZeiten .ungueltig { color: #ff6b5e; text-decoration: line-through; }
@@ -160,6 +161,7 @@ body.verbunden #hlStatus { color: var(--gruen); }
 #lbNah { display: none; }
 html.app #lbNah { display: block; }
 #lbNah button { font-size: 16px; padding: 10px 16px; border-radius: 12px; border: none; background: var(--blau); color: #fff; margin: 4px 0 6px; }
+#hKurve .sog { color: #7fe3ff; font-weight: bold; }
 #hKurve .drift { font-weight: bold; font-size: 22px; color: #7fe3ff; }
 
 /* Rallye: Ansagen des Beifahrers (oben in der Mitte), die nächste ist groß */

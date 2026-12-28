@@ -194,7 +194,7 @@ export function slotFahren(c, T, plan, alle, dt) {
   // Fehler: ab und zu fährt ein Fahrer eine Kurve zu mutig an (schwächere Fahrer öfter)
   f.fehlerZeit -= dt;
   if (f.fehlerZeit <= 0) { f.fehlerZeit = 3 + Math.random() * 6; f.mutig = Math.random() < (1 - f.staerke) * 1.6 ? 0.9 : 0; }
-  if (f.mutig > 0) { f.mutig -= dt; ziel *= 1.14; } else ziel *= 0.88 + f.staerke * 0.1;
+  if (f.mutig > 0) { f.mutig -= dt; ziel *= 1.14; } else ziel *= f.spannend ? 0.3 + f.staerke * 0.68 : 0.88 + f.staerke * 0.1;   // (mit Rennleitung, siehe spannung.js: viel größerer Unterschied zwischen vorsichtig und mutig)
   sl.wunsch = 0;
   // Boxenstopp: auf die rechte Spur, in die Boxengasse, in der Mitte anhalten, warten, weiter
   if (c.boxWill && sl.spur > 0 && !sl.w) sl.wunsch = -1;

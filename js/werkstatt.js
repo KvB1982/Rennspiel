@@ -107,20 +107,27 @@ const RALLYE_NEU = [
   { pfad: 'schub', mal: true, mehr: true, sonst: 1, von: 0.5, bis: 1.5, schritt: 0.01, name: 'Motorkraft', text: 'Mehr = mehr Kraft bei hohem Tempo.' },
 ];
 
+// Supercar „Neu“: dieselben Regler, dazu Bremsen und Lenken zugleich
+const SUPER_NEU = [
+  ...RALLYE_NEU,
+  { pfad: 'schlicht.teilen', von: 0, bis: 0.7, schritt: 0.05, name: 'Bremsen kostet Kurvenhalt', text: 'Mehr = wer in der Kurve voll bremst, schiebt nach außen. 0 = aus.' },
+  { pfad: 'schlicht.eindreh', von: 0, bis: 1, schritt: 0.05, name: 'Eindrehen beim Bremsen', text: 'Mehr = mit der Bremse dreht das Auto williger in die Kurve.' },
+];
+
 // Welche Regler gibt es für welches Fahrzeug und Fahrgefühl?
 export const REGLER = {
   f1: { arcade: ARCADE, echt: FORMEL_ECHT },
-  super: { arcade: ARCADE, echt: ARCADE },
+  super: { arcade: ARCADE, echt: ARCADE, neu: SUPER_NEU },
   rallye: { arcade: RALLYE, echt: RALLYE, neu: RALLYE_NEU },
 };
 
 export const GEFUEHL_NAME = { arcade: 'Arcade', echt: 'echter', neu: 'Neu' };
 export const FAHRZEUG_NAME = { f1: 'Formel-Rennwagen', super: 'Supercar', rallye: 'Rallye' };
 
-// Fahrgefühl aus den Einstellungen: 'arcade', 'echt' oder 'neu' („Neu“ gibt es nur in der Rallye, sonst zählt es wie Arcade)
+// Fahrgefühl aus den Einstellungen: 'arcade', 'echt' oder 'neu' („Neu“ gibt es bei Rallye und Supercar, sonst zählt es wie Arcade)
 export function gefuehlVon(E) {
   if (E.arcade === false) return 'echt';
-  if (E.arcade === 'neu' && E.fahrzeug === 'rallye') return 'neu';
+  if (E.arcade === 'neu' && (E.fahrzeug === 'rallye' || E.fahrzeug === 'super')) return 'neu';
   return 'arcade';
 }
 // Unter diesem Namen stehen die Regler-Werte in E.werkstatt

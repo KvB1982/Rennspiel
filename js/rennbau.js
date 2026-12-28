@@ -5,8 +5,9 @@
 import { Rennen } from './rennen.js';
 import { Etappe } from './rallye.js';
 import { LACKE } from './supercars.js';
-import { linieFuer } from './ki.js';
-import { werkstattAnwenden } from './werkstatt.js';
+import { linieFuer, mutigerPlan } from './ki.js';
+import { Rennleitung, koennenLesen, rallyeLesen, RALLYE_NAH } from './spannung.js';
+import { werkstattAnwenden, schluessel, gefuehlVon } from './werkstatt.js';
 
 // Höchsttempo der kleinen Autos in Metern pro Sekunde. 1,8 m/s sehen beim Maßstab 1:30 aus wie knapp 200 km/h.
 // (Ferngesteuertes Auto: Das ist das Tempo auf der Geraden – in den Kurven bestimmt die Haftung, wie schnell es geht.)
@@ -19,7 +20,7 @@ export const VERKEHR = { aus: 0, wenig: 0.5, normal: 1, viel: 1.6 };
 export function baueRennen(E, T, rallyeNr = 0) {
   const rallye = E.fahrzeug === 'rallye', slot = E.fahrzeug === 'slot', sup = E.fahrzeug === 'super', drift = E.fahrzeug === 'drift';
   const modell = E.fahrzeug === 'modell' || slot || drift;
-  const rennen = rallye ? new Etappe(T, { auto: E.rallyeauto, lack: LACKE[E.lack_rallye] ? LACKE[E.lack_rallye].farbe : null, staerke: E.staerke, nr: rallyeNr, sport: E.arcade === false })
+  const rennen = rallye ? new Etappe(T, { auto: E.rallyeauto, lack: LACKE[E.lack_rallye] ? LACKE[E.lack_rallye].farbe : null, staerke: E.staerke, nr: rallyeNr, sport: E.arcade === false, nah: E.gegnerart === 'spannend' ? { mal: rallyeLesen(E, gefuehlVon(E), T.def.id), von: (RALLYE_NAH[E.staerke] || RALLYE_NAH.mittel)[0], bis: (RALLYE_NAH[E.staerke] || RALLYE_NAH.mittel)[1] } : null })
     : new Rennen(T, { modus: E.modus, runden: Math.min(T.def.rundenMax || 99, sup ? E.runden_super : E.runden), gegner: sup ? E.gegner_super : modell ? Math.min(3, E.gegner) : E.gegner, staerke: E.staerke, art: E.fahrzeug, spielerFarbe: E.farbe, tempo: modell ? TEMPO[E.fahrzeug][E.tempo] || 0 : 0, boxen: modell && !drift && E.boxen,
       auto: E.supercar, lack: sup && LACKE[E.lack] ? LACKE[E.lack].farbe : null, verkehr: sup ? VERKEHR[E.verkehr] ?? 1 : 0 });
   // Fahrgefühl „echter“: eigener, vorsichtigerer Tempo-Plan für dich (Bremszonen, Kurven-Gang, Bremshilfe)
@@ -41,5 +42,11 @@ export function baueRennen(E, T, rallyeNr = 0) {
   // Werkstatt: Hat man für dieses Fahrzeug und Fahrgefühl Regler verstellt (E.werkstatt), bekommt dein Auto diese Werte.
   // Ohne verstellte Regler ändert das nichts (siehe js/werkstatt.js).
   werkstattAnwenden(rennen, E, T);
+  // Tempo der Gegner „passt sich dir an“ (Standard): die Rennleitung aus spannung.js. „immer gleich“ = wie früher.
+  if (E.gegnerart === 'spannend' && !rallye && rennen.modus === 'rennen' && rennen.ich && rennen.autos.length > 1) {
+    const grund = rennen.LG;
+    if (grund) rennen.LG = { ...grund, mutig: mutigerPlan(T, rennen.L, rennen.autos.find(c => !c.ich).a.p) };
+    rennen.leitung = new Rennleitung(rennen, { stufe: E.staerke, niveau: koennenLesen(E, schluessel(E), T.def.id) });
+  }
   return rennen;
 }
