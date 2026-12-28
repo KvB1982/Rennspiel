@@ -335,3 +335,107 @@ export function schild(zeilen, { grund = '#ffffff', schrift = '#111111', rand = 
   for (const [t, g] of zeilen) { x.font = `bold ${g}px Arial, sans-serif`; y += g * 0.575; x.fillText(t, w / 2, y); y += g * 0.575; }
   return textur(c, false);
 }
+
+// ---------------------------------------------------------------- Dorf (js/dorfbau.js)
+
+// Wandputz: fast weiß (die Farbe kommt vom Haus), leicht fleckig und körnig
+export const putz = () => merk('putz', () => {
+  const W = 512, [c, x] = leinwand(W), r = zufall(41);
+  x.fillStyle = '#f1efea'; x.fillRect(0, 0, W, W);
+  for (let i = 0; i < 60; i++) {      // große, ganz zarte Flecken (an allen Rändern wiederholt, damit das Bild nahtlos bleibt)
+    const px = r() * W, py = r() * W, s = 40 + r() * 90, dunkel = r() < 0.5;
+    for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) {
+      const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, s);
+      g.addColorStop(0, dunkel ? 'rgba(120,110,95,0.07)' : 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(px + ox - s, py + oy - s, s * 2, s * 2);
+    }
+  }
+  for (let i = 0; i < 14000; i++) {
+    const px = r() * W, py = r() * W, s = 1 + r() * 2.5;
+    x.fillStyle = r() < 0.5 ? 'rgba(90,80,70,0.06)' : 'rgba(255,255,255,0.12)'; x.fillRect(px, py, s, s);
+  }
+  return { map: textur(c) };
+});
+
+// Dachziegel: ein Bild zeigt 8 Ziegel nebeneinander und 6 Reihen (2 m × 2 m). Hellgrau, die Farbe kommt vom Haus.
+export const ziegel = () => merk('ziegel', () => {
+  const W = 512, [c, x] = leinwand(W), r = zufall(77), [hc, hx] = leinwand(W);
+  const b = W / 8, h = W / 6;
+  x.fillStyle = '#555'; x.fillRect(0, 0, W, W); hx.fillStyle = '#000'; hx.fillRect(0, 0, W, W);
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 8; i++) {
+    const px = i * b, py = j * h, t = 178 + r() * 62;
+    const g = x.createLinearGradient(px, 0, px + b, 0);      // gewölbt: links hell, rechts im eigenen Schatten
+    g.addColorStop(0, `rgb(${t * 0.72},${t * 0.72},${t * 0.72})`); g.addColorStop(0.3, `rgb(${t},${t},${t})`); g.addColorStop(0.75, `rgb(${t * 0.92},${t * 0.92},${t * 0.92})`); g.addColorStop(1, `rgb(${t * 0.55},${t * 0.55},${t * 0.55})`);
+    x.fillStyle = g; x.fillRect(px, py, b, h);
+    const v = x.createLinearGradient(0, py, 0, py + h);      // oben liegt der Schatten der Reihe darüber
+    v.addColorStop(0, 'rgba(0,0,0,0.5)'); v.addColorStop(0.16, 'rgba(0,0,0,0)'); v.addColorStop(0.95, 'rgba(255,255,255,0.08)'); v.addColorStop(1, 'rgba(0,0,0,0.35)');
+    x.fillStyle = v; x.fillRect(px, py, b, h);
+    if (r() < 0.12) { x.fillStyle = 'rgba(70,80,50,0.18)'; x.fillRect(px, py + h * 0.5, b, h * 0.5); }   // etwas Moos
+    const hg = hx.createLinearGradient(px, 0, px + b, 0); hg.addColorStop(0, '#333'); hg.addColorStop(0.5, '#ddd'); hg.addColorStop(1, '#222');
+    hx.fillStyle = hg; hx.fillRect(px, py, b, h);
+    const hv = hx.createLinearGradient(0, py, 0, py + h); hv.addColorStop(0, 'rgba(0,0,0,0.7)'); hv.addColorStop(0.9, 'rgba(0,0,0,0)');
+    hx.fillStyle = hv; hx.fillRect(px, py, b, h);
+  }
+  return { map: textur(c), normalMap: normalAus(hx, W, W, 2.2) };
+});
+
+// Alles Kleine am Haus in einem einzigen Bild (4 × 2 Felder), damit das ganze Dorf mit wenigen Zeichenaufrufen auskommt:
+// Reihe 0: Fenster, Fenster mit Gardine, kleines Fenster, Fensterladen   Reihe 1: Haustür, Garagentor, Blumenkasten, Holz/weiße Fläche
+export const DORF_FELD = { fenster: [0, 0], gardine: [1, 0], klein: [2, 0], laden: [3, 0], tuer: [0, 1], tor: [1, 1], blumen: [2, 1], holz: [3, 1] };
+export const dorfTeile = () => merk('dorfTeile', () => {
+  const F = 256, [c, x] = leinwand(F * 4, F * 2), r = zufall(5);
+  const feld = (i, j, malen) => { x.save(); x.beginPath(); x.rect(i * F, j * F, F, F); x.clip(); x.translate(i * F, j * F); malen(); x.restore(); };
+  const glas = (px, py, w, h) => {      // Scheibe: oben spiegelt sich der Himmel, unten ist es dunkel
+    const g = x.createLinearGradient(px, py, px + w * 0.4, py + h); g.addColorStop(0, '#8fa9bb'); g.addColorStop(0.35, '#4c6272'); g.addColorStop(1, '#1d262d');
+    x.fillStyle = g; x.fillRect(px, py, w, h);
+    x.fillStyle = 'rgba(255,255,255,0.10)'; x.beginPath(); x.moveTo(px + w * 0.15, py); x.lineTo(px + w * 0.5, py); x.lineTo(px, py + h * 0.7); x.lineTo(px, py + h * 0.25); x.fill();
+  };
+  const fenster = (sprossen, gardine) => {
+    x.fillStyle = '#f7f6f2'; x.fillRect(0, 0, F, F);
+    for (const k of [0, 1]) {
+      const px = 14 + k * 118, w = 110;
+      glas(px, 14, w, 228);
+      if (gardine) { x.fillStyle = 'rgba(244,240,230,0.82)'; x.beginPath(); x.moveTo(px, 14); x.lineTo(px + w, 14); x.quadraticCurveTo(k ? px + w : px + w * 0.9, 120, k ? px + w : px + w * 0.25, 242); x.lineTo(k ? px + w * 0.75 : px, 242); x.quadraticCurveTo(k ? px + w * 0.1 : px, 120, px, 14); x.fill(); }
+      x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 4; x.strokeRect(px, 14, w, 228);
+      if (sprossen) { x.fillStyle = '#f7f6f2'; x.fillRect(px, 84, w, 8); x.fillRect(px, 162, w, 8); }
+    }
+    x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(126, 0, 3, F);
+  };
+  feld(0, 0, () => fenster(true, false));
+  feld(1, 0, () => fenster(false, true));
+  feld(2, 0, () => { x.fillStyle = '#f7f6f2'; x.fillRect(0, 0, F, F); glas(22, 22, 212, 212); x.fillStyle = '#f7f6f2'; x.fillRect(122, 22, 12, 212); x.fillRect(22, 122, 212, 12); });
+  feld(3, 0, () => {       // Fensterladen mit Lamellen (weiß, bekommt die Farbe vom Haus)
+    x.fillStyle = '#eee'; x.fillRect(0, 0, F, F);
+    for (const oben of [20, 136]) for (let k = 0; k < 8; k++) { const y = oben + k * 12.5; x.fillStyle = '#c9c9c9'; x.fillRect(30, y, F - 60, 12); x.fillStyle = '#7d7d7d'; x.fillRect(30, y + 9, F - 60, 4); }
+    x.strokeStyle = '#999'; x.lineWidth = 6; x.strokeRect(3, 3, F - 6, F - 6);
+  });
+  feld(0, 1, () => {       // Haustür mit zwei Füllungen und kleinem Fenster
+    x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, F, F);
+    x.fillStyle = '#bdbdbd'; x.fillRect(0, 0, 14, F); x.fillRect(F - 14, 0, 14, F); x.fillRect(0, 0, F, 10);
+    glas(60, 30, 136, 70);
+    x.strokeStyle = '#8c8c8c'; x.lineWidth = 6; x.strokeRect(60, 30, 136, 70); x.strokeRect(50, 124, 70, 108); x.strokeRect(136, 124, 70, 108);
+    x.fillStyle = '#3a3a3a'; x.fillRect(214, 126, 10, 34);
+  });
+  feld(1, 1, () => { x.fillStyle = '#e8e8e8'; x.fillRect(0, 0, F, F); for (let k = 0; k < 6; k++) { x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(0, k * 43 + 38, F, 5); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(0, k * 43, F, 3); } x.fillStyle = '#555'; x.fillRect(112, 220, 32, 7); });
+  feld(2, 1, () => {       // Blumenkasten: unten Holz, oben Blätter und Geranien
+    x.fillStyle = '#2f4a22'; x.fillRect(0, 0, F, F);
+    for (let k = 0; k < 420; k++) { x.fillStyle = `hsl(${95 + r() * 25},${35 + r() * 20}%,${18 + r() * 22}%)`; x.beginPath(); x.arc(r() * F, r() * 190, 5 + r() * 8, 0, 7); x.fill(); }
+    for (let k = 0; k < 90; k++) { x.fillStyle = ['#d8262c', '#e8485a', '#f3f0ee', '#d8262c'][Math.floor(r() * 4)]; x.beginPath(); x.arc(r() * F, r() * 150, 7 + r() * 7, 0, 7); x.fill(); }
+    x.fillStyle = '#6b4a30'; x.fillRect(0, 176, F, 80); x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(0, 176, F, 8);
+  });
+  feld(3, 1, () => { x.fillStyle = '#f2f2f2'; x.fillRect(0, 0, F, F); for (let k = 0; k < 90; k++) { x.fillStyle = `rgba(0,0,0,${0.02 + r() * 0.05})`; x.fillRect(0, r() * F, F, 1 + r() * 2); } });
+  const t = textur(c, false); return { map: t };
+});
+
+// Gehweg aus Betonsteinen: ein Bild ist 2 m × 2 m
+export const pflaster = () => merk('pflaster', () => {
+  const W = 512, [c, x] = leinwand(W), r = zufall(23), [hc, hx] = leinwand(W);
+  x.fillStyle = '#77756f'; x.fillRect(0, 0, W, W); hx.fillStyle = '#222'; hx.fillRect(0, 0, W, W);
+  const b = W / 8, h = W / 16;
+  for (let j = 0; j < 16; j++) for (let i = -1; i < 8; i++) {
+    const px = i * b + (j % 2) * b / 2, py = j * h, t = 150 + ((i + 8) % 8 * 37 + j * 53) % 34;
+    x.fillStyle = `rgb(${t},${t - 3},${t - 9})`; x.fillRect(px + 1.5, py + 1.5, b - 3, h - 3); hx.fillStyle = '#bbb'; hx.fillRect(px + 2, py + 2, b - 4, h - 4);
+  }
+  for (let k = 0; k < 5000; k++) { x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)'; x.fillRect(r() * W, r() * W, 2, 2); }
+  return { map: textur(c), normalMap: normalAus(hx, W, W, 1.2) };
+});

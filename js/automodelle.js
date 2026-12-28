@@ -25,8 +25,9 @@ function laden(gruppe, dateien, bis, mitRaedern) {
       const e = { koerper: null, raeder: [], bild: null };
       g.scene.traverse(o => {
         if (!o.isMesh) return;
-        o.geometry.computeVertexNormals();
-        e.bild = o.material.map;
+        // Gepflegte Modelle (tools/lackpflege.html) bringen eigene Normalen und eine Karte mit: rot = Lack, grün = Glas, blau = Licht
+        if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals();
+        e.bild = o.material.map; e.karte = o.material.name === 'gepflegt' ? o.material.metalnessMap : null;
         if (o.name === 'koerper') e.koerper = o.geometry;
         else if (o.name.startsWith('rad_')) e.raeder.push({ name: o.name, form: o.geometry, ort: o.position.clone() });
       });
@@ -82,5 +83,35 @@ export function lackMaterial(bild, farbe, { proAuto = false } = {}) {
   };
   mat.customProgramCacheKey = () => 'lack' + (proAuto ? 1 : 0);
   mat.userData.lack = u.uLack.value;
+  return mat;
+}
+
+// Lack für gepflegte Modelle (mit Karte, siehe tools/lackpflege.html): Die Karte sagt genau, wo Lack, Glas und Licht sind.
+// So gibt es keine Flecken und keine ausgefransten Kanten. Darüber liegt Klarlack, in dem sich der Himmel spiegelt.
+// lichter() = { brems, schein }: wie hell Rücklichter und Scheinwerfer gerade leuchten (wird in jedem Bild gefragt).
+export function klarlack(bild, karte, farbe, lichter = null) {
+  const mat = new THREE.MeshPhysicalMaterial({ map: bild, roughness: 0.6, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.05 });
+  const u = { uLack: { value: new THREE.Color(farbe) }, uKarte: { value: karte }, uLicht: { value: new THREE.Vector2(0.3, 1.2) } };
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uLack;\nuniform sampler2D uKarte;\nuniform vec2 uLicht;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        // Die Karte ist weich gezeichnet. smoothstep macht daraus eine scharfe Kante, die nie breiter als ein paar Bildpunkte ist.
+        vec3 karte = texture2D(uKarte, vMapUv).rgb, breite = clamp(fwidth(karte), 0.04, 0.5);
+        vec3 was = smoothstep(0.5 - breite, 0.5 + breite, karte);
+        vec3 bildFarbe = diffuseColor.rgb;
+        diffuseColor.rgb = mix(bildFarbe, uLack * mix(1.0, bildFarbe.r, smoothstep(0.97, 1.0, karte.r)), was.r);   // im Lack stehen nur feine Linien, und die nur abseits der Kante`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.38, was.r), 0.08, was.g), 0.3, was.b);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = 0.25 * was.r;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // Licht: Was im Bild rot ist, ist ein Rücklicht, der helle Teil vom Rest ein Scheinwerfer
+        float rot = smoothstep(1.4, 2.2, bildFarbe.r / max(bildFarbe.g, 0.01));
+        totalEmissiveRadiance += was.b * mix(vec3(0.9, 0.95, 1.0) * smoothstep(0.25, 0.7, bildFarbe.g) * uLicht.y, vec3(1.0, 0.03, 0.02) * bildFarbe.r * uLicht.x * 2.0, rot);`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= max(was.r, was.g);');   // Plastik und Reifen bekommen keinen Klarlack
+  };
+  mat.customProgramCacheKey = () => 'klarlack';
+  mat.userData.lack = u.uLack.value;
+  mat.userData.vorher = () => { if (lichter) { const l = lichter(); u.uLicht.value.set(l.brems, l.schein); } };
   return mat;
 }

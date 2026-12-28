@@ -257,7 +257,7 @@ export const STRECKEN = [
       [-700, 2000, 60], [-600, 1500, 140], [-1100, 1100, 90], [-900, 500, 70], [-500, 0, 60, {}, { zone: 'dorf' }],
     ],
     hoehe: [[0, 5], [0.1, 30], [0.2, 62], [0.3, 40], [0.42, 15], [0.55, 48], [0.66, 80], [0.78, 44], [0.9, 20]],
-    welt: { art: 'land', zeit: 'nachmittag', staedte: [] },
+    welt: { art: 'land', zeit: 'nachmittag', staedte: [], dorfNeu: 400 },   // Probe: 400 m vor und hinter dem Start mit den neuen Dorfhäusern (dorfbau.js)
   },
   {
     id: 'staedtetour', name: 'Städtetour Valmera – Bergheim', ort: 'Stadt, Land, Stadt, Autobahn – Mittag',

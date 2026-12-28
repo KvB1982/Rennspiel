@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './texturen.js';
 import { band, abschnitte, mesh, naeheGitter, istDunkel, baueFelsen } from './streckebau.js';
+import { dorfhaus, dorfMaterialien } from './dorfbau.js';
 import { baumModell, baumBild, modell, passend, eckMaterial } from './modelle.js';
 
 const STADT = 0, DORF = 1, LAND = 2, AUTOBAHN = 3;
@@ -290,6 +291,9 @@ function hausModell(r, breit, tief, x, y, z, dreh) {
 function haeuserzeilen(T, gruppe, nah, r, abend, viel) {
   const M = hausMaterialien(abend), S = sammler(gruppe);
   const n = T.n, ds = T.ds;
+  // Probe (Dezember 2026): Mit welt.dorfNeu bekommt das Dorf am Start die neuen Häuser aus dorfbau.js. ?altesdorf = zum Vergleichen
+  const neuBis = T.def.welt.dorfNeu && !(typeof location !== 'undefined' && /altesdorf/.test(location.search)) ? T.def.welt.dorfNeu : 0;
+  const neu = i => Math.min(i, n - i) * ds < neuBis, D = neuBis ? dorfMaterialien() : null, r2 = neuBis ? TX.zufall(2026) : null;
   for (const seite of [1, -1]) {
     let k = 0, platz = 0;
     while (k < n) {
@@ -318,6 +322,12 @@ function haeuserzeilen(T, gruppe, nah, r, abend, viel) {
         S.dazu(glas ? M.glas[Math.floor(r() * M.glas.length)] : M.fassaden[Math.floor(r() * M.fassaden.length)], kiste(breit - 0.4, h, tief, x, y, z, dreh, [7, 25.6 / 8 * 8]));
       } else {
         const h = 5.5 + r() * 2.5;
+        if (neu(i)) {
+          r(); r(); r();   // so viele Zufallszahlen braucht das alte Haus auch: Der Rest der Welt bleibt dadurch genau gleich
+          const teile = dorfhaus(r2, breit, tief, vorn - T.hb[i] - aus), dr = Math.atan2(-seite * T.tz[i], seite * T.tx[i]);
+          for (const m in teile) S.dazu(D[m], teile[m].rotateY(dr).translate(x, y + 0.3, z));
+          k += Math.max(1, Math.round((breit + luecke) / ds)); continue;
+        }
         const haus = hausModell(r, breit, tief, x, y + 0.3, z, Math.atan2(-seite * T.tz[i], seite * T.tx[i]));
         if (haus) S.dazu(hausMat, haus);
         else {
@@ -329,6 +339,17 @@ function haeuserzeilen(T, gruppe, nah, r, abend, viel) {
     }
   }
   S.fertig();
+  // Gehweg aus Pflastersteinen mit Bordstein (liegt knapp über dem alten Gehweg)
+  if (neuBis) {
+    const m = Math.floor(neuBis / ds), stein = new THREE.MeshStandardMaterial({ ...TX.pflaster(), roughness: 0.92 }), bord = new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.85 });
+    for (const s of [1, -1]) {
+      const w = i => s > 0 ? T.ausL[i] : T.ausR[i];
+      // (die Spalten müssen von rechts nach links laufen, damit die Fläche nach oben zeigt)
+      const lat = (i, j) => s * (T.hb[i] + 0.32 + (w(i) - 0.32) * (s > 0 ? j : 1 - j));
+      gruppe.add(mesh(band(T, -m, m, 1, lat, () => 0.14, { uv: (i, j, l, s) => [l / 2, s / 2] }), stein, false, true));
+      gruppe.add(mesh(band(T, -m, m, 1, (i, j) => s * (T.hb[i] + 0.16 + 0.17 * (s > 0 ? j : 1 - j)), (i, j) => (s > 0 ? j : 1 - j) ? 0.142 : 0), bord, false, true));
+    }
+  }
 }
 
 // ---------------------------------------------------------------- Große Stadt: Häuserblocks, nach innen immer höher
